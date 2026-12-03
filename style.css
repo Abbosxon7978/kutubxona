@@ -22,3 +22,7 @@ input{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--lin
 footer{margin:28px 0 8px;color:var(--mute);font-size:.8rem;text-align:center}
 button.btn{border:0;cursor:pointer;text-align:left;font:inherit;font-weight:600}.btn.alt.on{outline:2px solid var(--acc)}
 @media (max-width:420px){.cov{width:100px}h1{font-size:1.2rem}}
+.tl{margin:4px 0 6px;font-weight:600;font-size:.95rem}
+.tracks{display:grid;grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:6px;margin:0 0 14px}
+.tracks button{padding:10px 0;border-radius:10px;border:1px solid var(--line);background:var(--acc2);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+.tracks button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
