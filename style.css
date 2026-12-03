@@ -5,7 +5,7 @@
 a{color:var(--acc)}.wrap{max-width:760px;margin:0 auto;padding:16px}
 header{display:flex;align-items:center;gap:10px;margin:4px 0 16px}header a{text-decoration:none;color:var(--ink);font-weight:700}
 .book{display:flex;gap:16px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
-.book img{width:120px;border-radius:8px;flex:none;box-shadow:0 2px 8px #0002}
+.cov{position:relative;flex:none;width:120px}.cov img{width:100%;border-radius:8px;display:block;box-shadow:0 2px 8px #0002}.cov .qr{position:absolute;right:4px;bottom:4px;width:38%;border-radius:4px;box-shadow:none;background:#fff;padding:2px}
 h1{font-size:1.4rem;margin:0 0 4px}.au{color:var(--mute);margin:0}
 .id{display:inline-block;margin-top:8px;font-size:.8rem;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
 h2{font-size:1.05rem;margin:22px 0 10px}
@@ -20,4 +20,5 @@ h2{font-size:1.05rem;margin:22px 0 10px}
 .tile img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:8px}.tile b{font-size:.92rem;line-height:1.25}.tile small{color:var(--mute)}
 input{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:1rem;margin-bottom:14px}
 footer{margin:28px 0 8px;color:var(--mute);font-size:.8rem;text-align:center}
-@media (max-width:420px){.book img{width:96px}h1{font-size:1.2rem}}
+button.btn{border:0;cursor:pointer;text-align:left;font:inherit;font-weight:600}.btn.alt.on{outline:2px solid var(--acc)}
+@media (max-width:420px){.cov{width:100px}h1{font-size:1.2rem}}
