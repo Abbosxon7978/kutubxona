@@ -26,7 +26,7 @@ document.getElementById("back").href="../k/"+k+"/";
 document.getElementById("tt").textContent=B.n+(B.p>1?" ("+n+"-kitob)":"");document.title=B.n+" — o'qish";
 pdfjsLib.GlobalWorkerOptions.workerSrc="pdf.worker.min.js";
 const KEY="kut-"+k+"-"+n;let zoom=1,doc=null,base=[],io;
-const task=pdfjsLib.getDocument({url:"../pdf/"+k+"-"+n+".pdf",disableAutoFetch:true,rangeChunkSize:262144});
+const task=pdfjsLib.getDocument({url:"../pdf/"+k+"-"+n+".pdf",disableAutoFetch:true,disableStream:true,rangeChunkSize:262144});
 task.onProgress=p=>{if(p.total)document.getElementById("prog").style.width=Math.min(100,p.loaded/p.total*100)+"%"};
 task.promise.then(async d=>{doc=d;st.remove();
  const first=await d.getPage(1);const v=first.getViewport({scale:1});
