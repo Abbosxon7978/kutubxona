@@ -1,0 +1,23 @@
+
+:root{--bg:#f6f3ec;--card:#fff;--ink:#1d2430;--mute:#5d6676;--acc:#0b5d4b;--acc2:#e7f1ee;--line:#e3ddd0}
+@media (prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1b2129;--ink:#e9ecf1;--mute:#9aa3b1;--acc:#5cc8a8;--acc2:#1f3530;--line:#2a323d}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--acc)}.wrap{max-width:760px;margin:0 auto;padding:16px}
+header{display:flex;align-items:center;gap:10px;margin:4px 0 16px}header a{text-decoration:none;color:var(--ink);font-weight:700}
+.book{display:flex;gap:16px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.book img{width:120px;border-radius:8px;flex:none;box-shadow:0 2px 8px #0002}
+h1{font-size:1.4rem;margin:0 0 4px}.au{color:var(--mute);margin:0}
+.id{display:inline-block;margin-top:8px;font-size:.8rem;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+h2{font-size:1.05rem;margin:22px 0 10px}
+.btn{display:flex;align-items:center;gap:10px;width:100%;padding:14px 16px;margin:0 0 10px;border-radius:12px;background:var(--acc);color:#fff;text-decoration:none;font-weight:600;font-size:1rem}
+.btn.alt{background:var(--acc2);color:var(--ink);border:1px solid var(--line)}
+.btn span{margin-left:auto;font-weight:400;opacity:.8;font-size:.85rem}
+.player{position:relative;padding-top:56.25%;border-radius:12px;overflow:hidden;margin:0 0 12px;background:#000}
+.player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.note{font-size:.88rem;color:var(--mute);background:var(--card);border:1px dashed var(--line);border-radius:10px;padding:10px 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-decoration:none;color:var(--ink);display:flex;flex-direction:column;gap:6px}
+.tile img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:8px}.tile b{font-size:.92rem;line-height:1.25}.tile small{color:var(--mute)}
+input{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:1rem;margin-bottom:14px}
+footer{margin:28px 0 8px;color:var(--mute);font-size:.8rem;text-align:center}
+@media (max-width:420px){.book img{width:96px}h1{font-size:1.2rem}}
