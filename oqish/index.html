@@ -25,26 +25,31 @@ if(!B){st.textContent="Kitob topilmadi.";}else{
 document.getElementById("back").href="../k/"+k+"/";
 document.getElementById("tt").textContent=B.n+(B.p>1?" ("+n+"-kitob)":"");document.title=B.n+" — o'qish";
 pdfjsLib.GlobalWorkerOptions.workerSrc="pdf.worker.min.js";
-const KEY="kut-"+k+"-"+n;let zoom=1,doc=null,base=[],io;
-const task=pdfjsLib.getDocument({url:"../pdf/"+k+"-"+n+".pdf",disableAutoFetch:true,rangeChunkSize:262144});
-task.onProgress=p=>{if(p.total)document.getElementById("prog").style.width=Math.min(100,p.loaded/p.total*100)+"%"};
-task.promise.then(async d=>{doc=d;st.remove();
+const KEY="kut-"+k+"-"+n,CH={"K008-1": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 33], "K014-1": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40], "K020-1": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 32], "K027-1": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 16], "K028-1": [40, 40, 40, 40, 40, 40]},parts=CH[k+"-"+n];let zoom=1,doc=null,total=0,base=[],io;const docs={};
+const bar=document.getElementById("prog");
+function open(url){const t=pdfjsLib.getDocument({url,disableAutoFetch:true,rangeChunkSize:262144});t.onProgress=p=>{if(p.total)bar.style.width=Math.min(100,p.loaded/p.total*100)+"%"};return t.promise}
+// katta kitoblar 40 sahifalik bo'laklarga bo'lingan: faqat kerakli bo'lak yuklanadi
+function src(i){if(!parts)return [0,i,"../pdf/"+k+"-"+n+".pdf"];let s=0;for(let c=0;c<parts.length;c++){if(i<=s+parts[c])return [c,i-s,"../pdf/"+k+"-"+n+"/c"+String(c+1).padStart(2,"0")+".pdf"];s+=parts[c]}}
+function getDoc(c,url){return docs[c]||(docs[c]=open(url))}
+async function page(i){const [c,j,url]=src(i);const d=await getDoc(c,url);return d.getPage(j)}
+const [c0,,u0]=src(1);
+getDoc(c0,u0).then(async d=>{doc=d;total=parts?parts.reduce((a,b)=>a+b,0):d.numPages;st.remove();
  const first=await d.getPage(1);const v=first.getViewport({scale:1});
- for(let i=1;i<=d.numPages;i++){const el=document.createElement("div");el.className="p";el.dataset.i=i;wrap.appendChild(el);base.push(v)}
+ for(let i=1;i<=total;i++){const el=document.createElement("div");el.className="p";el.dataset.i=i;wrap.appendChild(el);base.push(v)}
  layout();
  io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)draw(e.target)}),{rootMargin:"600px 0px"});
  wrap.querySelectorAll(".p").forEach(x=>io.observe(x));
  let saved=0;try{saved=+localStorage.getItem(KEY)||0}catch(e){}
  if(saved>1){const t=wrap.children[saved-1];t&&t.scrollIntoView()}
- upd();document.getElementById("prog").style.opacity=0;
+ upd();bar.style.opacity=0;
 }).catch(e=>{st.textContent="Kitobni ochib bo'lmadi. Internetni tekshirib, sahifani yangilang.";console.error(e)});
 function layout(){const W=Math.min(innerWidth-16,900)*zoom;wrap.querySelectorAll(".p").forEach((el,i)=>{const v=base[i];el.style.width=W+"px";el.style.height=W*v.height/v.width+"px";if(el.dataset.z!=zoom){el.innerHTML="";el.dataset.d=""}})}
 async function draw(el){if(el.dataset.d==="1")return;el.dataset.d="1";el.dataset.z=zoom;
- const p=await doc.getPage(+el.dataset.i);const W=el.clientWidth,dpr=Math.min(devicePixelRatio||1,2);
+ let p;try{p=await page(+el.dataset.i)}catch(e){el.dataset.d="";return}const W=el.clientWidth,dpr=Math.min(devicePixelRatio||1,2);
  const vp=p.getViewport({scale:W/p.getViewport({scale:1}).width*dpr});const c=document.createElement("canvas");c.width=vp.width;c.height=vp.height;
  await p.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;el.innerHTML="";el.appendChild(c)}
 function cur(){const m=innerHeight/3;for(const el of wrap.children){const r=el.getBoundingClientRect();if(r.bottom>m)return +el.dataset.i}return 1}
-function upd(){if(!doc)return;const c=cur();pg.textContent=c+" / "+doc.numPages;try{localStorage.setItem(KEY,c)}catch(e){}}
+function upd(){if(!doc)return;const c=cur();pg.textContent=c+" / "+total;try{localStorage.setItem(KEY,c)}catch(e){}}
 addEventListener("scroll",()=>requestAnimationFrame(upd),{passive:true});
 function rez(f){const c=cur();zoom=Math.max(.6,Math.min(3,zoom*f));layout();wrap.querySelectorAll(".p").forEach(x=>{io.unobserve(x);io.observe(x)});wrap.children[c-1].scrollIntoView()}
 document.getElementById("zi").onclick=()=>rez(1.25);document.getElementById("zo").onclick=()=>rez(.8);
