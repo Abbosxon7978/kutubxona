@@ -1,0 +1,7 @@
+openpyxl
+qrcode
+pillow
+fonttools
+pypdf
+beautifulsoup4
+playwright
