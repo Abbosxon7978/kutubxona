@@ -45,6 +45,12 @@ git add -A && git commit -m "K092 qo'shildi" && git push
 
 `qur` tugagach Holat `Saytda` ga o'zgaradi, Sahifa turi va havola yoziladi. Chop etish uchun muqova: `tools/chiqish/muqova/K092.png`.
 
+## O'quvchilar uchun yuklab olish sahifasi (`yuklash/`)
+
+`qur` har safar `yuklash/index.html` ni ham qayta yasaydi; alohida: `python tools/kutubxona.py yuklash`.
+Ro'yxatga faqat Huquq = Jamoat mulki, 70 yil sharti bajarilgan, PDF fayli saytda bor va ID K039 dan boshlab bo'lgan kitoblar kiradi.
+K001–K038 PDF lari haqida qaror hali yo'q, shuning uchun ular (K024, K035 ham) ro'yxatda ko'rsatilmaydi (`ESKI_OXIRGI = 38`).
+
 ## Mualliflik huquqi qoidasi (generator o'zi tekshiradi)
 
 | Holat | Saytga nima chiqadi |

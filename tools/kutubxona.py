@@ -6,6 +6,7 @@ Buyruqlar:
   python tools/kutubxona.py qur              Holat = "Yangi" yoki "Qayta yasash" qatorlarini saytga qo'shadi,
                                               keyin bosh sahifa (index.html) va o'quvchi ro'yxatini (oqish/) yangilaydi
   python tools/kutubxona.py qur --sinov      xuddi shu, lekin faylga yozmaydi (nima bo'lishini ko'rsatadi)
+  python tools/kutubxona.py yuklash          o'quvchilar uchun PDF yuklab olish sahifasini (yuklash/) qayta yasaydi
   python tools/kutubxona.py katalog-tikla    saytdagi mavjud sahifalardan katalogni qayta tuzadi (bir martalik)
 
 Asosiy qoida (loyiha qarori, 2026-12-07): mualliflik huquqi ostidagi kitobning PDF yoki audio FAYLI saytga
@@ -262,6 +263,63 @@ def build_oqish(rows):
     return t, books, ch
 
 
+# ---------------------------------------------------------------- o'quvchilar uchun yuklab olish sahifasi
+ESKI_OXIRGI = 38   # K001–K038 PDF lari haqida qaror hali yo'q (2026-12-08) — ro'yxatga kiritilmaydi
+YUKLASH_CSS = ('<style>.dl{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);'
+               'border-radius:12px;padding:10px;margin:0 0 10px}.dl img{width:48px;aspect-ratio:2/3;object-fit:cover;border-radius:6px;flex:none}'
+               '.dl .t{flex:1;min-width:0}.dl b{display:block;line-height:1.25}.dl small{color:var(--mute)}'
+               '.dl .btn{width:auto;margin:0;padding:10px 14px;flex:none;font-size:.92rem;white-space:nowrap}'
+               '.dl .btn span{margin-left:6px}@media (max-width:420px){.dl .btn{padding:10px}.dl .btn .w{display:none}}</style>')
+
+
+def hajm(p):
+    m = mb(p)
+    return f'{m:.1f} MB' if m >= 1 else f'{max(1, round(m * 1024))} KB'
+
+
+def yuklash_list(rows):
+    """Yuklab olish sahifasiga kiradigan kitoblar: jamoat mulki (ochiqmi), K039 va undan keyingi, PDF fayli saytda bor."""
+    out = []
+    for d in rows:
+        id_ = s(d['ID'])
+        if not re.fullmatch(r'K\d{3}', id_) or int(id_[1:]) <= ESKI_OXIRGI or s(d['Holat']) != 'Saytda':
+            continue
+        if not ochiqmi(d)[0]:
+            continue
+        pi = page_info(id_)
+        files = sorted(glob.glob(os.path.join(REPO, 'pdf', f'{id_}-[0-9].pdf')))
+        if not pi or not pi['pdf'] or not files:
+            continue
+        out.append((d, files))
+    out.sort(key=lambda x: norm(s(x[0]['Nomi'])))
+    return out
+
+
+def build_yuklash(rows):
+    items = yuklash_list(rows)
+    h = ('<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">\n'
+         '<title>PDF yuklab olish — Elektron kutubxona</title><link rel="stylesheet" href="../style.css?v=3">' + YUKLASH_CSS +
+         '</head><body><div class="wrap">\n<header><a href="../">📚 Elektron kutubxona</a></header>\n'
+         "<h1>⬇️ O'quvchilar uchun: PDF yuklab olish</h1>\n"
+         f'<p class="au">{len(items)} ta kitob. Bu yerda faqat jamoat mulkidagi asarlar — ularni bemalol yuklab olib, '
+         "telefonda yoki kompyuterda o'qishingiz mumkin.</p>\n"
+         '<input id="q" type="search" placeholder="Kitob yoki muallif nomini yozing…" aria-label="Qidirish">\n<div id="g">\n')
+    for d, files in items:
+        id_, t = s(d['ID']), s(d['Nomi'])
+        au = s(d['Muallif']) + (f' · tarjima: {s(d["Tarjimon"])}' if s(d['Tarjimon']) else '')
+        for i, f in enumerate(files, 1):
+            nm = f'{t} ({i}-kitob)' if len(files) > 1 else t
+            h += (f'<div class="dl" data-s="{E(norm(nm + " " + au))}"><a href="../k/{id_}/"><img src="../muqova/{id_}.jpg" alt="" loading="lazy"></a>'
+                  f'<div class="t"><b>{E(nm)}</b><small>{E(au)}</small></div>'
+                  f'<a class="btn" href="../pdf/{id_}-{i}.pdf" download="{E(nm)}.pdf">⬇️<span class="w">Yuklab olish</span><span>{hajm(f)}</span></a></div>\n')
+    h += ('</div>\n<p class="note">Ro\'yxatdagi asarlarning muallifi (tarjima bo\'lsa, tarjimoni ham) vafot etganiga 70 yildan oshgan, '
+          "shuning uchun ular jamoat mulki (O'RQ-42, 35-modda). Mualliflik huquqi ostidagi kitoblar bu ro'yxatga kiritilmaydi — "
+          "ularni depo kutubxonasidan so'rang yoki bosh sahifadagi kitob sahifasida audio variantini tinglang.</p>\n"
+          '<script>const q=document.getElementById("q");q.oninput=()=>{const v=q.value.toLowerCase().trim();'
+          'document.querySelectorAll(".dl").forEach(t=>t.style.display=t.dataset.s.includes(v)?"":"none")}</script>\n' + FOOT)
+    return h, items
+
+
 # ---------------------------------------------------------------- buyruqlar
 def cmd_tekshir(a):
     wb, ws, hdr, rows = load(a.katalog)
@@ -363,12 +421,26 @@ def cmd_qur(a):
     if not a.sinov:
         open(os.path.join(REPO, 'index.html'), 'w', encoding='utf-8').write(idx)
         open(os.path.join(REPO, 'oqish', 'index.html'), 'w', encoding='utf-8').write(oq)
+        yk, _ = build_yuklash(rows)
+        os.makedirs(os.path.join(REPO, 'yuklash'), exist_ok=True)
+        open(os.path.join(REPO, 'yuklash', 'index.html'), 'w', encoding='utf-8').write(yk)
         wb.save(a.katalog)
     print(('SINOV (hech narsa yozilmadi). ' if a.sinov else '') + f'Ishlangan: {len(todo)} ta kitob.')
     for x in log: print('  ', x)
     print(f'Bosh sahifa: {n} ta kitob. O\'quvchida PDF li kitoblar: {len(books)}, bo\'laklangan PDF: {len(ch)}.')
     if covers:
         print('Chop etish uchun muqovalar: tools/chiqish/muqova/<ID>.png')
+
+
+def cmd_yuklash(a):
+    _, _, _, rows = load(a.katalog)
+    yk, items = build_yuklash(rows)
+    if not a.sinov:
+        os.makedirs(os.path.join(REPO, 'yuklash'), exist_ok=True)
+        open(os.path.join(REPO, 'yuklash', 'index.html'), 'w', encoding='utf-8').write(yk)
+    print(('SINOV. ' if a.sinov else '') + f"Yuklab olish sahifasi (yuklash/): {len(items)} ta kitob")
+    for d, files in items:
+        print(f"  {s(d['ID'])}  {s(d['Nomi'])} — {s(d['Muallif'])}  " + ', '.join(hajm(f) for f in files))
 
 
 def cmd_tikla(a):
@@ -427,14 +499,14 @@ def style(wb):
 
 def main():
     ap = argparse.ArgumentParser(description='Elektron kutubxona: katalog.xlsx -> sayt')
-    ap.add_argument('buyruq', choices=['tekshir', 'qur', 'katalog-tikla'])
+    ap.add_argument('buyruq', choices=['tekshir', 'qur', 'yuklash', 'katalog-tikla'])
     ap.add_argument('--katalog', default=KATALOG)
     ap.add_argument('--baza', default=os.environ.get('KUTUBXONA_BAZA', ''),
                     help="PDF manbasidagi nisbiy yo'llar shu papkaga nisbatan (masalan OneDrive'dagi Elektron kutubxona)")
     ap.add_argument('--id', nargs='*', help='faqat shu ID lar')
     ap.add_argument('--sinov', action='store_true', help='hech narsa yozmasdan ko\'rsatadi')
     a = ap.parse_args()
-    sys.exit({'tekshir': cmd_tekshir, 'qur': cmd_qur, 'katalog-tikla': cmd_tikla}[a.buyruq](a) or 0)
+    sys.exit({'tekshir': cmd_tekshir, 'qur': cmd_qur, 'yuklash': cmd_yuklash, 'katalog-tikla': cmd_tikla}[a.buyruq](a) or 0)
 
 
 if __name__ == '__main__':
