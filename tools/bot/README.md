@@ -51,7 +51,7 @@ Botda chap pastdagi «Kutubxona» menyu tugmasi yoki `/app` buyrug'i panelni och
 | `K040 https://youtu.be/…` | YouTube audio almashadi (bir nechta video yoki pleylist; pleylistdan keyin qismlar soni) |
 | `K040 https://…/kitob.pdf` | PDF havoladan yuklanadi (95 MB gacha) |
 | `/tozala K040 pdf\|audio\|youtube\|muqova` | Olib tashlash |
-| `/yangi Nomi \| Muallif` (tarjima bo'lsa: `\| Tarjimon`) | Yangi kitob: keyingi ID, sahifa, muqova, QR |
+| `/yangi Nomi \| Muallif` (tarjima bo'lsa: `\| Tarjimon`) | Yangi kitob: keyingi ID, sahifa, muqova, QR. Rasm yoki PDF ni shu izoh bilan yuborsangiz, u muqova bo'ladi (PDF ning 1-beti). Chop uchun muqova PNG va A4 PDF bo'lib keladi |
 | `/id` | O'z Telegram ID ingiz |
 
 ## Qoidalar (bot o'zi tekshiradi)

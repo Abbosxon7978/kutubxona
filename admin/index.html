@@ -116,12 +116,12 @@ a{color:var(--link)}
     <h2>Muqova</h2>
     <div class="card">
       <div class="grid2" style="margin-top:0">
-        <span class="btn up">🖼 Rasm yuklash<input type="file" id="fCov" accept="image/*"></span>
+        <span class="btn up">🖼 Rasm yoki PDF<input type="file" id="fCov" accept="image/*,application/pdf,.pdf"></span>
         <button class="alt" id="bAvto">↺ Avtomatik muqova</button>
       </div>
       <label class="ck"><input type="checkbox" id="cQr" checked> QR kodni o'ng pastki burchakka qo'yish</label>
       <div class="prog" id="pCov"><i></i></div>
-      <p class="note">Rasm 2:3 nisbatga qirqiladi. Sifatli rasm yuklang (kamida 800×1200).</p>
+      <p class="note">Rasm 2:3 nisbatga qirqiladi. Sifatli rasm yuklang (kamida 800×1200). PDF bo'lsa, 1-beti olinadi.</p>
     </div>
 
     <h2>Ma'lumot</h2>
@@ -158,7 +158,16 @@ a{color:var(--link)}
       <input id="nNom" placeholder="Nomi *">
       <div class="f"><input id="nMua" placeholder="Muallif *"></div>
       <div class="f"><input id="nTar" placeholder="Tarjimon (bo'lsa)"></div>
-      <p class="note">ID avtomatik beriladi. Muqova, sahifa va QR yasaladi.</p>
+      <p class="note">ID avtomatik beriladi. Sahifa va QR yasaladi.</p>
+    </div>
+    <h2>Muqova (ixtiyoriy)</h2>
+    <div class="card">
+      <div class="grid2" style="margin-top:0">
+        <span class="btn up">🖼 Rasm yoki PDF<input type="file" id="nCov" accept="image/*,application/pdf,.pdf"></span>
+        <button class="alt" id="nCovX" disabled>✕ Olib tashlash</button>
+      </div>
+      <label class="ck"><input type="checkbox" id="nQr" checked> QR kodni o'ng pastki burchakka qo'yish</label>
+      <p class="note" id="nCovN">Fayl tanlanmasa, muqova nom va muallifdan avtomatik yasaladi. PDF bo'lsa, 1-beti olinadi. Muqova chop etish uchun rasm va A4 PDF ko'rinishida bot chatiga keladi.</p>
     </div>
     <h2>Fayllar va havolalar (ixtiyoriy)</h2>
     <div class="card">
@@ -305,7 +314,7 @@ function faylYubor(file, izoh, prog) {
 }
 function kechroq() { clearTimeout(kechroq.t); kechroq.t = setTimeout(load, 100000); }
 
-$('fCov').onchange = e => { faylYubor(e.target.files[0], cur.id + ($('cQr').checked ? '' : ' qrsiz'), 'pCov'); e.target.value = ''; };
+$('fCov').onchange = e => { faylYubor(e.target.files[0], cur.id + ' muqova' + ($('cQr').checked ? '' : ' qrsiz'), 'pCov'); e.target.value = ''; };
 $('bAvto').onclick = async () => { if (await confirmBox(`${cur.id}: yuklangan rasm o'chirilib, avtomatik muqova qaytarilsinmi?`)) yubor('/muqova ' + cur.id); };
 $('bKarta').onclick = () => yubor('/kitob ' + cur.id, '✅ Kitob kartasi bot chatiga yuborildi.');
 $('bSayt').onclick = () => { const u = SAYT + 'k/' + cur.id + '/'; tg && initData ? tg.openLink(u) : window.open(u); };
@@ -438,6 +447,20 @@ openBook = function (k, qayta) { _open(k, qayta); fzBook.pdfDan(k.pdf || 0); };
 
 // yangi kitob
 const fzNew = FaylTo($('fzNew'));
+let nCov = null;
+const NCOV_IZOH = $('nCovN').textContent;
+function nCovChiz() {
+  $('nCovN').textContent = nCov ? `Tanlandi: ${nCov.name} (${hajm(nCov.size)})` : NCOV_IZOH;
+  $('nCovX').disabled = !nCov;
+}
+$('nCov').onchange = e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  if (f.size > MB49) return toast(`«${f.name}» ${hajm(f.size)} — panel orqali 49 MB gacha.`, true);
+  if (!/^image\//.test(f.type) && !/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') return toast('Muqova rasm yoki PDF bo\'lsin', true);
+  nCov = f; nCovChiz();
+};
+$('nCovX').onclick = () => { nCov = null; nCovChiz(); };
 
 $('bNewGo').onclick = async () => {
   const n = $('nNom').value.trim(), m = $('nMua').value.trim(), t = $('nTar').value.trim();
@@ -445,14 +468,16 @@ $('bNewGo').onclick = async () => {
   if (/\|/.test(n + m + t)) return toast('«|» belgisi ishlatmang', true);
   if (/YANGI/.test(n + m + t)) return toast('Nomda katta harfli «YANGI» so\'zi bo\'lmasin', true);
   const q = [n, m, t]; while (q.length > 2 && !q[q.length - 1]) q.pop();
-  const reja = [{ text: '/yangi ' + q.join(' | ') }, ...fzNew.reja('YANGI')];
+  const reja = [{ text: '/yangi ' + q.join(' | ') }];
+  if (nCov) reja.push({ fayl: nCov, izoh: 'YANGI muqova' + ($('nQr').checked ? '' : ' qrsiz') });
+  reja.push(...fzNew.reja('YANGI'));
   $('bNewGo').disabled = true;
   const ok = await paketYubor(reja, 'pNew', $('nHolat'));
   $('bNewGo').disabled = false;
   if (!ok) return;
   toast(`✅ Yangi kitob${reja.length > 1 ? ` va ${reja.length - 1} ta fayl/havola` : ''} yuborildi. ID va natija 1–2 daqiqada bot chatiga keladi.`);
   ['nNom', 'nMua', 'nTar'].forEach(x => $(x).value = '');
-  fzNew.tozala(); kechroq();
+  fzNew.tozala(); nCov = null; nCovChiz(); kechroq();
   show('vList');
 };
 

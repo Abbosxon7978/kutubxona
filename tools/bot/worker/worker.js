@@ -23,7 +23,7 @@ const HELP = `<b>Elektron kutubxona · admin bot</b>
 /top Qodiriy — kitob qidirish
 /kitob K040 — kitob kartasi
 
-<b>Muqova:</b> rasm yuboring, izohga <code>K040</code> (QR o'zi qo'yiladi; kerak bo'lmasa <code>K040 qrsiz</code>). Sifat uchun «Fayl» sifatida yuboring.
+<b>Muqova:</b> rasm yuboring, izohga <code>K040</code> (PDF bo'lsa <code>K040 muqova</code>; QR o'zi qo'yiladi, kerak bo'lmasa <code>K040 qrsiz</code>). Sifat uchun «Fayl» sifatida yuboring.
 /muqova K040 — avtomatik muqovaga qaytarish
 /nom K040 … · /muallif K040 …
 
@@ -31,7 +31,7 @@ const HELP = `<b>Elektron kutubxona · admin bot</b>
 <b>Havola:</b> <code>K040 https://youtu.be/…</code> yoki <code>K040 https://…/kitob.pdf</code>
 /tozala K040 pdf | audio | youtube | muqova
 
-<b>Yangi kitob:</b> /yangi Nomi | Muallif | Tarjimon (tarjimon ixtiyoriy)
+<b>Yangi kitob:</b> /yangi Nomi | Muallif | Tarjimon (tarjimon ixtiyoriy). Muqova rasmi yoki PDF ni shu izoh bilan yuborsangiz, muqova shu bo'ladi
 
 Fayl 2 GB gacha (katta audio saytga bo'laklab qo'yiladi). Har o'zgarishdan keyin sayt 1–2 daqiqada yangilanadi.
 /id — Telegram ID ingiz`;

@@ -3,5 +3,6 @@ qrcode
 pillow
 fonttools
 pypdf
+pymupdf
 beautifulsoup4
 playwright

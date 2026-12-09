@@ -166,6 +166,31 @@ def chiqish_png(id_):
     return os.path.join(TOOLS, 'chiqish', 'muqova', f'{id_}.png')
 
 
+def chop_hujjatlari(id_):
+    """Chop etish uchun muqova: rasm (PNG) va PDF."""
+    png = chiqish_png(id_)
+    if not os.path.isfile(png):
+        return []
+    return [(png, 'Muqova, chop etish uchun (rasm)', f'{id_}-muqova.png'),
+            (M.chop_pdf(png), 'Muqova, chop etish uchun (A4 PDF)', f'{id_}-muqova.pdf')]
+
+
+def pdf_birinchi_bet(pdf, dst):
+    """PDF ning 1-betini muqova uchun rasmga aylantiradi (balandligi ~2400 px)."""
+    import pymupdf
+    try:
+        doc = pymupdf.open(pdf)
+    except Exception as e:
+        raise Xato(f'PDF ochilmadi: {e}')
+    if not doc.page_count:
+        raise Xato('PDF bo\'sh.')
+    bet = doc[0]
+    zoom = max(1.0, 2400 / max(bet.rect.height, 1))
+    bet.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False).save(dst)
+    doc.close()
+    return dst
+
+
 # ================================================================ xabarni tahlil qilish
 URL = re.compile(r'https?://\S+')
 
@@ -248,26 +273,33 @@ def amal_top(q, tg, chat):
     tg.xabar(chat, t + (f'\n… yana {len(top) - 30} ta' if len(top) > 30 else '') + '\n\nBatafsil: /kitob K0xx')
 
 
+def muqova_ornat(id_, fayl, qrsiz):
+    """Admin yuborgan rasmni (yoki PDF 1-betidan olingan rasmni) kitob muqovasi qiladi."""
+    if not os.path.isdir(os.path.join(REPO, 'k', id_)):
+        raise Xato(f'{id_} sahifasi saytda hali yo\'q.')
+    os.makedirs(M.MAXSUS, exist_ok=True)
+    from PIL import Image, ImageOps
+    im = ImageOps.exif_transpose(Image.open(fayl)).convert('RGB')
+    im.thumbnail((2400, 3600))
+    im.save(os.path.join(M.MAXSUS, f'{id_}.jpg'), quality=92)
+    q = os.path.join(M.MAXSUS, f'{id_}.qrsiz')
+    if qrsiz:
+        open(q, 'w').write('QR kodsiz\n')
+    elif os.path.isfile(q):
+        os.remove(q)
+    _, jp = M.maxsus(id_, os.path.join(M.MAXSUS, f'{id_}.jpg'), qr=not qrsiz)
+    return jp
+
+
 def tayyor_muqova_rasm(id_, fayl, qrsiz):
     def bajar():
         _, _, _, rows = katalog(); kitob(rows, id_)
-        if not os.path.isdir(os.path.join(REPO, 'k', id_)):
-            raise Xato(f'{id_} sahifasi saytda hali yo\'q.')
-        os.makedirs(M.MAXSUS, exist_ok=True)
-        from PIL import Image, ImageOps
-        im = ImageOps.exif_transpose(Image.open(fayl)).convert('RGB')
-        im.thumbnail((2400, 3600))
-        im.save(os.path.join(M.MAXSUS, f'{id_}.jpg'), quality=92)
-        q = os.path.join(M.MAXSUS, f'{id_}.qrsiz')
-        if qrsiz:
-            open(q, 'w').write('QR kodsiz\n')
-        elif os.path.isfile(q):
-            os.remove(q)
-        png, jp = M.maxsus(id_, os.path.join(M.MAXSUS, f'{id_}.jpg'), qr=not qrsiz)
-        return dict(matn=f'✅ {id_} muqovasi almashtirildi{" (QR kodsiz)" if qrsiz else ""}.\n{sahifa(id_)}\n'
+        jp = muqova_ornat(id_, fayl, qrsiz)
+        return dict(muqova_id=id_,
+                    matn=f'✅ {id_} muqovasi almashtirildi{" (QR kodsiz)" if qrsiz else ""}.\n{sahifa(id_)}\n'
                          'Sayt 1–2 daqiqada yangilanadi (telefonda eski rasm keshda qolsa, sahifani yangilang).',
                     rasmlar=[(jp, f'{id_} · sayt muqovasi')],
-                    hujjatlar=[(png, 'Chop etish uchun (1600×2400)', f'{id_}-muqova.png')])
+                    hujjatlar=chop_hujjatlari(id_))
     return bajar, f'{id_}: muqova almashtirildi (Telegram bot)'
 
 
@@ -281,7 +313,7 @@ def tayyor_muqova_avto(id_):
         M.render([(id_, M.svg(id_, s(d['Nomi']), s(d['Muallif'])))], os.path.join(TOOLS, 'chiqish', 'muqova'), sayt=True)
         return dict(matn=f'✅ {id_} uchun avtomatik muqova (nom + muallif + QR) yasaldi.\n{sahifa(id_)}',
                     rasmlar=[(os.path.join(REPO, 'muqova', f'{id_}.jpg'), id_)],
-                    hujjatlar=[(chiqish_png(id_), 'Chop etish uchun', f'{id_}-muqova.png')])
+                    hujjatlar=chop_hujjatlari(id_))
     return bajar, f'{id_}: avtomatik muqova (Telegram bot)'
 
 
@@ -310,7 +342,7 @@ def tayyor_nom(id_, ustun, qiymat):
             chromium()
             M.render([(id_, M.svg(id_, s(d['Nomi']), s(d['Muallif'])))], os.path.join(TOOLS, 'chiqish', 'muqova'), sayt=True)
             rasmlar = [(os.path.join(REPO, 'muqova', f'{id_}.jpg'), id_)]
-            huj = [(chiqish_png(id_), 'Chop etish uchun', f'{id_}-muqova.png')]
+            huj = chop_hujjatlari(id_)
         qur(['-'])   # bosh sahifa, oqish, yuklash
         return dict(matn=f'✅ {id_}: {ustun.lower()} «{E(eski)}» → «{E(qiymat)}».'
                          + ('' if rasmlar else '\nMuqova admin yuborgan rasm, unga yozuv qo\'shilmadi.') + f'\n{sahifa(id_)}',
@@ -451,7 +483,7 @@ def tayyor_tozala(id_, nima):
     return bajar, f'{id_}: {nima} olib tashlandi (Telegram bot)'
 
 
-def tayyor_yangi(arg):
+def tayyor_yangi(arg, muqova=None, qrsiz=False):
     q = [x.strip() for x in arg.split('|')]
     if len(q) < 2 or not q[0] or not q[1]:
         raise Xato('Format: /yangi Nomi | Muallif | tarjimon\n'
@@ -474,11 +506,18 @@ def tayyor_yangi(arg):
         wb.save(G.KATALOG)
         chromium()
         log = qur([id_], muqova_saqla=False)
-        return dict(id=id_, matn=f'✅ Yangi kitob: <b>{id_}</b> «{E(nomi)}» — {E(muallif)}'
-                         + f'\n{sahifa(id_)}\n\nEndi shu ID bilan muqova rasmi, PDF yoki havolalarni yuboring (izohga «{id_}» yozing).',
-                    rasmlar=[(os.path.join(REPO, 'muqova', f'{id_}.jpg'), f'{id_} · muqova')],
-                    hujjatlar=[(os.path.join(REPO, 'qr', f'{id_}.png'), 'QR (stiker uchun)', f'{id_}-QR.png'),
-                               (chiqish_png(id_), 'Muqova, chop etish uchun', f'{id_}-muqova.png')])
+        qr_huj = (os.path.join(REPO, 'qr', f'{id_}.png'), 'QR (stiker uchun)', f'{id_}-QR.png')
+        if muqova:
+            jp = muqova_ornat(id_, muqova, qrsiz)
+            mq = 'Muqova: siz yuborgan fayl' + (' (QR kodsiz)' if qrsiz else ' (QR qo\'yildi)')
+        else:
+            jp = os.path.join(REPO, 'muqova', f'{id_}.jpg')
+            mq = 'Muqova: avtomatik (nom + muallif + QR)'
+        return dict(id=id_, avto_muqova=not muqova,
+                    matn=f'✅ Yangi kitob: <b>{id_}</b> «{E(nomi)}» — {E(muallif)}\n{mq}'
+                         + f'\n{sahifa(id_)}\n\nEndi shu ID bilan PDF yoki havolalarni yuboring (izohga «{id_}» yozing).',
+                    rasmlar=[(jp, f'{id_} · muqova')],
+                    hujjatlar=[qr_huj] + chop_hujjatlari(id_))
     return bajar, f'Yangi kitob: {nomi} (Telegram bot)'
 
 
@@ -489,7 +528,7 @@ YORDAM = """<b>Elektron kutubxona · admin bot</b>
 /kitob K040 — kitob kartasi (muqova, fayllar)
 
 <b>Muqova</b>
-• Rasm yuboring, izohga <code>K040</code> yozing (yoki kitob kartasiga javob qiling). QR o'ng pastki burchakka o'zi qo'yiladi. QR kerak bo'lmasa: <code>K040 qrsiz</code>
+• Rasm yuboring, izohga <code>K040</code> yozing (yoki kitob kartasiga javob qiling). PDF muqova: izohga <code>K040 muqova</code> (1-beti olinadi). QR o'ng pastki burchakka o'zi qo'yiladi. QR kerak bo'lmasa: <code>K040 qrsiz</code>
 • Sifatli bo'lishi uchun rasmni «Fayl» sifatida yuboring.
 /muqova K040 — avtomatik muqovaga qaytarish
 /nom K040 Yangi nom · /muallif K040 Yangi muallif
@@ -503,6 +542,8 @@ YORDAM = """<b>Elektron kutubxona · admin bot</b>
 
 <b>Yangi kitob</b>
 /yangi Nomi | Muallif  (tarjima bo'lsa: <code>/yangi Nomi | Muallif | Tarjimon</code>)
+• Muqovani ham birga: rasm yoki PDF yuboring, izohiga <code>/yangi Nomi | Muallif</code> yozing. Muqova bo'lmasa, avtomatik yasaladi.
+• Har safar chop etish uchun muqova rasm (PNG) va A4 PDF ko'rinishida chatga keladi.
 
 <b>Qoidalar</b>
 • Fayl hajmi 2 GB gacha. 95 MB dan katta audio saytga bo'laklab qo'yiladi; 95 MB dan katta PDF qabul qilinmaydi (GitHub chegarasi).
@@ -523,7 +564,18 @@ def tahlil(msg, tg, tmp):
     if cmd == 'top':
         return amal_top(arg, tg, chat)
     if cmd == 'yangi':
-        return tayyor_yangi(arg)
+        f = fayl_turi(msg)
+        if not f:
+            return tayyor_yangi(arg)
+        tur, fid, nom, hajm = f
+        if tur not in ('rasm', 'pdf'):
+            raise Xato('/yangi ga muqova sifatida faqat rasm yoki PDF biriktiriladi.')
+        dst = os.path.join(tmp, re.sub(r'[^\w.\-]+', '_', nom)[-80:] or 'fayl')
+        tg.yukla(fid, dst, hajm, chat, msg.get('message_id'))
+        if tur == 'pdf':
+            dst = pdf_birinchi_bet(dst, os.path.join(tmp, 'muqova.png'))
+        arg = re.sub(r'\s*\bqr\s*siz\b', '', arg, flags=re.I)
+        return tayyor_yangi(arg, muqova=dst, qrsiz=bool(re.search(r'qr\s*siz|qrsiz|без\s*qr', text, re.I)))
     if cmd in ('kitob', 'muqova', 'nom', 'muallif', 'tozala') and not id_:
         raise Xato(f'Kitob ID sini yozing, masalan: /{cmd} K040')
     if cmd == 'kitob':
@@ -549,6 +601,8 @@ def tahlil(msg, tg, tmp):
         if tur == 'rasm':
             return tayyor_muqova_rasm(id_, dst, qrsiz=bool(re.search(r'qr\s*siz|qrsiz|без\s*qr', text, re.I)))
         if tur == 'pdf':
+            if re.search(r'muqova', text, re.I):   # «K040 muqova» — PDF ning 1-beti muqova bo'ladi
+                return tayyor_muqova_rasm(id_, pdf_birinchi_bet(dst, os.path.join(tmp, 'muqova.png')), qrsiz=bool(re.search(r'qr\s*siz|qrsiz|без\s*qr', text, re.I)))
             m = re.search(r'(?<![A-Za-z0-9_])[Kk][ -]?\d{1,3}\s+(\d)(?!\d)', text)
             return tayyor_pdf(id_, dst, int(m.group(1)) if m else 1, nom)
         return tayyor_audio_fayl(id_, dst, nom)
@@ -585,7 +639,7 @@ def tayyor_paket(msg, tg, tmp):
     asos = {k: msg[k] for k in ('chat', 'from', 'date') if k in msg}
 
     def bajar():
-        natija, yangi = [], None
+        natija, yangi, yangi_nat = [], None, None
         for i, it in enumerate(paket):
             m = dict(asos, message_id=it.get('message_id') or msg.get('message_id'))
             for k in ('text', 'caption', 'document', 'audio', 'voice', 'photo'):
@@ -607,7 +661,11 @@ def tayyor_paket(msg, tg, tmp):
                     continue
                 nat = r[0]()
                 if nat.get('id'):
-                    yangi = nat['id']
+                    yangi, yangi_nat = nat['id'], nat
+                if yangi_nat and yangi_nat.get('avto_muqova') and nat.get('muqova_id') == yangi:
+                    yangi_nat['rasmlar'] = []
+                    yangi_nat['hujjatlar'] = yangi_nat['hujjatlar'][:1]   # faqat QR qoladi
+                    yangi_nat['matn'] = yangi_nat['matn'].replace('Muqova: avtomatik (nom + muallif + QR)', 'Muqova: siz yuborgan fayl')
                 natija.append(nat)
             except Xato as e:
                 natija.append(dict(matn=f'⚠️ {i + 1}-amal: {e}'))

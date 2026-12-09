@@ -212,6 +212,22 @@ def maxsus(id_, src, qr=True, out_dir=None):
     return png, jp
 
 
+A4_MM = (210, 297)
+
+
+def chop_pdf(png):
+    """Chop etish uchun PNG muqovadan bir betlik A4 PDF yasaydi, yo'lini qaytaradi.
+    Muqova (2:3) A4 balandligiga to'liq sig'adi (198 x 297 mm), yon tomonlarida ~6 mm oq hoshiya qoladi, cho'zilmaydi."""
+    from PIL import Image
+    pdf = os.path.splitext(png)[0] + '.pdf'
+    im = Image.open(png).convert('RGB')
+    dpi = im.height / (A4_MM[1] / 25.4)
+    bet = Image.new('RGB', (round(A4_MM[0] / 25.4 * dpi), im.height), 'white')
+    bet.paste(im, ((bet.width - im.width) // 2, 0))
+    bet.save(pdf, 'PDF', resolution=dpi)
+    return pdf
+
+
 def render(items, out_dir, sayt=False):
     """items: [(id, svg_text)] -> png (2560x3840) va jpg (600x900)."""
     from playwright.sync_api import sync_playwright
