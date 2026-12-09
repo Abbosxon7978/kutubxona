@@ -19,7 +19,9 @@ sys.path.insert(0, TOOLS)
 import kutubxona as G   # noqa: E402
 import muqova as M      # noqa: E402
 
-TG_MAX_MB = 20            # Bot API getFile orqali yuklab olish chegarasi (core.telegram.org/bots/api#getfile)
+TG_MAX_MB = 20            # Bot API getFile chegarasi; kattaroq fayl MTProto (Telethon) orqali olinadi
+MTPROTO_MAX_MB = 2000     # Telegram'da bitta fayl (oddiy hisob) 2 GB gacha
+GH_FAYL_MB = 95           # GitHub bitta faylni 100 MB gacha qabul qiladi; katta audio bo'laklarga bo'linadi
 AUDIO_EXT = ('.mp3', '.m4a', '.ogg', '.oga', '.opus', '.aac', '.wav')
 IMG_EXT = ('.jpg', '.jpeg', '.png', '.webp')
 E = html.escape
@@ -62,20 +64,42 @@ class TG:
             return self._post('sendDocument', {'chat_id': chat, 'caption': caption[:1000], 'parse_mode': 'HTML'},
                               {'document': (nom or os.path.basename(path), f)})
 
-    def yukla(self, file_id, dst, hajm=None):
-        if hajm and hajm > TG_MAX_MB * 1048576:
-            raise Xato(f'Fayl {hajm / 1048576:.0f} MB. Telegram bot {TG_MAX_MB} MB dan katta faylni ololmaydi. '
-                       'Faylni siqing yoki to\'g\'ridan-to\'g\'ri havolasini (https://...pdf) yuboring.')
+    def yukla(self, file_id, dst, hajm=None, chat=None, mid=None):
         if self.sinov and os.path.isfile(file_id):     # sinovda file_id = mahalliy fayl yo'li
             shutil.copyfile(file_id, dst); return dst
+        if hajm and hajm > TG_MAX_MB * 1048576:
+            return self.yukla_mtproto(chat, mid, dst)
         j = requests.get(self.api + 'getFile', params={'file_id': file_id}, timeout=60).json()
         if not j.get('ok'):
             raise Xato(f'Faylni Telegram\'dan olib bo\'lmadi: {j.get("description")}')
+        if 'too big' in str(j.get('description', '')):
+            return self.yukla_mtproto(chat, mid, dst)
         url = f'https://api.telegram.org/file/bot{self.token}/{j["result"]["file_path"]}'
         with requests.get(url, stream=True, timeout=600) as r, open(dst, 'wb') as f:
             r.raise_for_status()
             for ch in r.iter_content(1 << 20):
                 f.write(ch)
+        return dst
+
+
+    def yukla_mtproto(self, chat, mid, dst):
+        """20 MB dan katta fayl: bot tokeni bilan MTProto (Telethon) orqali, 2 GB gacha. TG_API_ID/TG_API_HASH kerak."""
+        api_id, api_hash = os.environ.get('TG_API_ID'), os.environ.get('TG_API_HASH')
+        if not (api_id and api_hash):
+            raise Xato('Fayl 20 MB dan katta. Katta fayllar uchun GitHub secrets\'ga TG_API_ID va TG_API_HASH '
+                       '(my.telegram.org dan) qo\'shilishi kerak.')
+        import asyncio
+        from telethon import TelegramClient
+        from telethon.sessions import StringSession
+
+        async def ol():
+            async with TelegramClient(StringSession(), int(api_id), api_hash) as c:
+                await c.start(bot_token=self.token)
+                m = await c.get_messages(chat, ids=mid)
+                if not m or not m.media:
+                    raise Xato('Faylni Telegram\'dan olib bo\'lmadi (xabar topilmadi).')
+                await c.download_media(m, file=dst)
+        asyncio.run(ol())
         return dst
 
 
@@ -357,11 +381,51 @@ def tayyor_audio_fayl(id_, fayl, nom):
         papka = os.path.join(REPO, 'audio', id_)
         os.makedirs(papka, exist_ok=True)
         n = len(G.audio_fayllar(id_)) + 1
-        dst = os.path.join(papka, f'{n:02d}{ext}')
-        shutil.copyfile(fayl, dst)
+        bolak = audio_bolakla(fayl, ext)
+        for i, b in enumerate(bolak):
+            shutil.copyfile(b, os.path.join(papka, f'{n + i:02d}{ext}'))
         log = qayta_yasash(id_)
-        return dict(matn=f'✅ {id_}: audio {n}-qism qo\'shildi ({G.hajm(dst)}).\n{sahifa(id_)}\n<i>{E("; ".join(log))}</i>')
+        q = f'{n}-qism' if len(bolak) == 1 else f'{n}–{n + len(bolak) - 1}-qismlar ({len(bolak)} bo\'lakka bo\'lindi, GitHub 100 MB chegarasi)'
+        return dict(matn=f'✅ {id_}: audio {q} qo\'shildi ({G.hajm(fayl)}).\n{sahifa(id_)}\n<i>{E("; ".join(log))}</i>')
     return bajar, f'{id_}: audio fayl qo\'shildi (Telegram bot)'
+
+
+def audio_bolakla(fayl, ext):
+    """95 MB dan katta audioni ffmpeg bilan (qayta kodlamasdan) teng vaqtli bo'laklarga bo'ladi."""
+    if G.mb(fayl) <= GH_FAYL_MB:
+        return [fayl]
+    if not shutil.which('ffmpeg'):
+        subprocess.run(['sudo', 'apt-get', 'install', '-y', '-qq', 'ffmpeg'], check=True)
+    dur = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', fayl],
+                               capture_output=True, text=True, check=True).stdout.strip())
+    soni = int(G.mb(fayl) // (GH_FAYL_MB * 0.85)) + 1
+    out = os.path.join(os.path.dirname(fayl), 'bolak')
+    os.makedirs(out, exist_ok=True)
+    subprocess.run(['ffmpeg', '-v', 'error', '-i', fayl, '-map', '0:a', '-c', 'copy', '-f', 'segment',
+                    '-segment_time', str(int(dur / soni) + 1), os.path.join(out, f'%03d{ext}')], check=True)
+    fl = sorted(glob.glob(os.path.join(out, f'*{ext}')))
+    if not fl or any(G.mb(f) > GH_FAYL_MB for f in fl):
+        raise Xato('Audioni bo\'laklarga bo\'lib bo\'lmadi. Uni kichikroq qismlarga bo\'lib yuboring.')
+    return fl
+
+
+def tayyor_yil(id_, arg):
+    yillar = [int(x) for x in re.findall(r'(?<!\d)(\d{3,4})(?!\d)', arg)]
+    if not yillar:
+        raise Xato(f'Vafot yilini yozing: /yil {id_} 1938 (tarjima bo\'lsa, ikkinchi raqam tarjimon vafot yili)')
+
+    def bajar():
+        wb, ws, hdr, rows = katalog(); d = kitob(rows, id_)
+        G.setcell(ws, hdr, d['_row'], 'Muallif vafot yili', yillar[0]); d['Muallif vafot yili'] = yillar[0]
+        if len(yillar) > 1:
+            G.setcell(ws, hdr, d['_row'], 'Tarjimon vafot yili', yillar[1]); d['Tarjimon vafot yili'] = yillar[1]
+        d2 = dict(d, Huquq='Jamoat mulki')
+        ok, sabab = G.ochiqmi(d2)
+        G.setcell(ws, hdr, d['_row'], 'Huquq', 'Jamoat mulki' if ok else 'Himoyada')
+        wb.save(G.KATALOG)
+        return dict(matn=f'✅ {id_}: vafot yili {", ".join(map(str, yillar))}. Huquq: '
+                         + ('Jamoat mulki — endi PDF va audio fayl qabul qilinadi.' if ok else f'Himoyada ({E(sabab)}).'))
+    return bajar, f'{id_}: vafot yili (Telegram bot)'
 
 
 def tayyor_youtube(id_, text):
@@ -459,7 +523,7 @@ def tayyor_yangi(arg):
         log = qur([id_], muqova_saqla=False)
         ok, sabab = G.ochiqmi(d)
         return dict(matn=f'✅ Yangi kitob: <b>{id_}</b> «{E(nomi)}» — {E(muallif)}\nHuquq: {d["Huquq"]}'
-                         + (' (PDF va audio fayl qabul qilinadi)' if ok else f' ({E(sabab)}; faqat YouTube havolasi qabul qilinadi)')
+                         + (' (PDF va audio fayl qabul qilinadi)' if ok else f' ({E(sabab)}). Vafot yili ma\'lum bo\'lsa: /yil {id_} 1938')
                          + f'\n{sahifa(id_)}\n\nEndi shu ID bilan muqova rasmi, PDF yoki havolalarni yuboring (izohga «{id_}» yozing).',
                     rasmlar=[(os.path.join(REPO, 'muqova', f'{id_}.jpg'), f'{id_} · muqova')],
                     hujjatlar=[(os.path.join(REPO, 'qr', f'{id_}.png'), 'QR (stiker uchun)', f'{id_}-QR.png'),
@@ -485,13 +549,14 @@ YORDAM = """<b>Elektron kutubxona · admin bot</b>
 • Havola: <code>K040 https://youtu.be/…</code> (bir nechta video yoki pleylist; pleylistdan keyin qismlar soni: <code>K040 https://youtube.com/playlist?list=… 12</code>)
 • PDF havolasi: <code>K040 https://…/kitob.pdf</code>
 /tozala K040 pdf | audio | youtube | muqova
+/yil K040 1938 — muallif vafot yili (tarjima bo'lsa: <code>/yil K040 1938 1950</code>)
 
 <b>Yangi kitob</b>
-/yangi Nomi | Muallif | vafot yili | tarjimon | tarjimon vafot yili
+/yangi Nomi | Muallif  (vafot yili ixtiyoriy: <code>/yangi Nomi | Muallif | 1938</code>)
 
 <b>Qoidalar</b>
 • PDF va audio FAYL faqat jamoat mulki kitoblariga qabul qilinadi (muallif va tarjimon vafot etganiga 70 yildan oshgan). Himoyadagi kitobga faqat YouTube havolasi.
-• Telegram bot 20 MB dan katta faylni ololmaydi — katta PDF uchun havola yuboring.
+• Fayl hajmi 2 GB gacha. 95 MB dan katta audio saytga bo'laklab qo'yiladi; 95 MB dan katta PDF qabul qilinmaydi (GitHub chegarasi).
 • Har o'zgarishdan keyin sayt 1–2 daqiqada yangilanadi."""
 
 
@@ -510,7 +575,7 @@ def tahlil(msg, tg, tmp):
         return amal_top(arg, tg, chat)
     if cmd == 'yangi':
         return tayyor_yangi(arg)
-    if cmd in ('kitob', 'muqova', 'nom', 'muallif', 'tozala') and not id_:
+    if cmd in ('kitob', 'muqova', 'nom', 'muallif', 'tozala', 'yil') and not id_:
         raise Xato(f'Kitob ID sini yozing, masalan: /{cmd} K040')
     if cmd == 'kitob':
         return amal_karta(id_, tg, chat)
@@ -519,6 +584,8 @@ def tahlil(msg, tg, tmp):
     if cmd in ('nom', 'muallif'):
         qiymat = re.sub(r'^\s*[Kk][ -]?\d{1,3}\s*', '', arg).strip()
         return tayyor_nom(id_, 'Nomi' if cmd == 'nom' else 'Muallif', qiymat)
+    if cmd == 'yil':
+        return tayyor_yil(id_, re.sub(r'^\s*[Kk][ -]?\d{1,3}\s*', '', arg))
     if cmd == 'tozala':
         nima = re.sub(r'^\s*[Kk][ -]?\d{1,3}\s*', '', arg).strip().split()
         return tayyor_tozala(id_, nima[0] if nima else '')
@@ -531,7 +598,7 @@ def tahlil(msg, tg, tmp):
         if not id_:
             raise Xato('Qaysi kitob uchun? Fayl izohiga kitob ID sini yozing (masalan K040) yoki kitob kartasiga javob qiling.')
         dst = os.path.join(tmp, re.sub(r'[^\w.\-]+', '_', nom)[-80:] or 'fayl')
-        tg.yukla(fid, dst, hajm)
+        tg.yukla(fid, dst, hajm, chat, msg.get('message_id'))
         if tur == 'rasm':
             return tayyor_muqova_rasm(id_, dst, qrsiz=bool(re.search(r'qr\s*siz|qrsiz|без\s*qr', text, re.I)))
         if tur == 'pdf':

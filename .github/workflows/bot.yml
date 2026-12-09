@@ -22,7 +22,7 @@ jobs:
           cache: pip
           cache-dependency-path: tools/requirements.txt
       - name: Kutubxonalar
-        run: pip install -r tools/requirements.txt requests
+        run: pip install -r tools/requirements.txt requests telethon
       - name: Chromium keshi (avtomatik muqova uchun)
         uses: actions/cache@v4
         with:
@@ -32,6 +32,8 @@ jobs:
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           ADMIN_IDS: ${{ secrets.ADMIN_IDS }}
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python tools/bot/ishlov.py
       - name: Xato haqida xabar

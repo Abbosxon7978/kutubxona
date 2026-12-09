@@ -32,14 +32,16 @@ Kompyuter yoqilgan bo'lishi shart emas.
 | `K040 https://youtu.be/…` | YouTube audio almashadi (bir nechta video yoki pleylist; pleylistdan keyin qismlar soni) |
 | `K040 https://…/kitob.pdf` | PDF havoladan yuklanadi (95 MB gacha) |
 | `/tozala K040 pdf\|audio\|youtube\|muqova` | Olib tashlash |
-| `/yangi Nomi \| Muallif \| vafot yili \| tarjimon \| tarjimon vafot yili` | Yangi kitob: keyingi ID, sahifa, muqova, QR |
+| `/yangi Nomi \| Muallif` (vafot yili ixtiyoriy) | Yangi kitob: keyingi ID, sahifa, muqova, QR |
+| `/yil K040 1938` (tarjima: `/yil K040 1938 1950`) | Vafot yilini yozadi, huquq holatini o'zi aniqlaydi |
 | `/id` | O'z Telegram ID ingiz |
 
 ## Qoidalar (bot o'zi tekshiradi)
 
 - PDF va audio **fayl** faqat jamoat mulki kitoblariga (katalogda Huquq = Jamoat mulki, muallif va tarjimon vafot etganiga 70 yildan oshgan). Himoyadagi kitobga faqat YouTube havolasi.
 - K001–K038 kabi saytida PDF bor, lekin huquqi tasdiqlanmagan kitoblarda bot sahifani qayta yasamaydi (aks holda PDF yo'qoladi). Muqova va nomni o'zgartirish ishlaydi.
-- Telegram bot 20 MB dan katta faylni yuklab ololmaydi (Bot API `getFile` chegarasi). Katta PDF uchun havola yuboring.
+- Fayl 2 GB gacha. 20 MB gacha Bot API bilan, kattasi MTProto (Telethon, bot tokeni bilan) orqali olinadi — buning uchun `TG_API_ID` va `TG_API_HASH` secrets kerak.
+- GitHub bitta faylni 100 MB gacha qabul qiladi: 95 MB dan katta audio ffmpeg bilan (qayta kodlamasdan) bo'laklarga bo'linadi; 95 MB dan katta PDF qabul qilinmaydi.
 - Admin yuborgan muqova `tools/muqova-maxsus/` da saqlanadi va `kutubxona.py qur` uni qayta yozmaydi.
 - Bir vaqtda bir nechta xabar kelsa, har biri eng yangi `main` ustida qayta bajariladi (5 urinish).
 
@@ -51,6 +53,7 @@ Kompyuter yoqilgan bo'lishi shart emas.
 3. **GitHub secrets**: repo `kutubxona` → Settings → Secrets and variables → Actions → New repository secret:
    - `BOT_TOKEN` — 1-qadamdagi token
    - `ADMIN_IDS` — adminlarning Telegram ID lari, vergul bilan (bilmasangiz, 6-qadamdan keyin botga `/id` yozing)
+   - `TG_API_ID`, `TG_API_HASH` — 20 MB dan katta fayllar uchun. my.telegram.org → API development tools (Telethon uchun olgan qiymatlaringiz ham bo'ladi)
 4. **Cloudflare Worker**: dash.cloudflare.com (bepul ro'yxatdan o'tish) → Workers & Pages → Create → Hello World → nomi `kutubxona-bot` → Deploy → **Edit code** → `worker.js` mazmunini to'liq qo'ying → Deploy.
 5. Worker → Settings → **Variables and Secrets**:
    - `GH_REPO` (Text): `Abbosxon7978/kutubxona`

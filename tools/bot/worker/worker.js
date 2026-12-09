@@ -21,11 +21,12 @@ const HELP = `<b>Elektron kutubxona · admin bot</b>
 <b>Fayllar:</b> PDF yoki audio yuboring, izohga <code>K040</code> (2-kitob PDF: <code>K040 2</code>)
 <b>Havola:</b> <code>K040 https://youtu.be/…</code> yoki <code>K040 https://…/kitob.pdf</code>
 /tozala K040 pdf | audio | youtube | muqova
+/yil K040 1938 — muallif vafot yili
 
-<b>Yangi kitob:</b> /yangi Nomi | Muallif | vafot yili | tarjimon | tarjimon vafot yili
+<b>Yangi kitob:</b> /yangi Nomi | Muallif (vafot yili ixtiyoriy)
 
 PDF va audio FAYL faqat jamoat mulki kitoblariga qabul qilinadi. Himoyadagi kitobga faqat YouTube havolasi.
-Telegram bot 20 MB dan katta faylni ololmaydi. Har o'zgarishdan keyin sayt 1–2 daqiqada yangilanadi.
+Fayl 2 GB gacha (katta audio saytga bo'laklab qo'yiladi). Har o'zgarishdan keyin sayt 1–2 daqiqada yangilanadi.
 /id — Telegram ID ingiz`;
 
 async function tg(env, method, body) {
