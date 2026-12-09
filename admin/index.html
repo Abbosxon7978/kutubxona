@@ -129,8 +129,6 @@ a{color:var(--link)}
     <div class="card">
       <div class="f" style="margin-top:0"><input id="iNom" placeholder="Nomi"><button class="alt" data-save="nom">Saqlash</button></div>
       <div class="f"><input id="iMua" placeholder="Muallif"><button class="alt" data-save="muallif">Saqlash</button></div>
-      <div class="f"><input id="iMy" class="sm" inputmode="numeric" placeholder="Muallif †"><input id="iTy" class="sm" inputmode="numeric" placeholder="Tarjimon †"><button class="alt" data-save="yil">Vafot yili</button></div>
-      <p class="note">Vafot yili kiritilsa, huquq avtomatik hisoblanadi (vafotdan 70 yil o'tgan bo'lsa — jamoat mulki).</p>
     </div>
 
     <h2>Audio · YouTube</h2>
@@ -160,8 +158,8 @@ a{color:var(--link)}
     <h1>Yangi kitob</h1>
     <div class="card">
       <input id="nNom" placeholder="Nomi *">
-      <div class="f"><input id="nMua" placeholder="Muallif *"><input id="nMy" class="sm" inputmode="numeric" placeholder="Vafot yili"></div>
-      <div class="f"><input id="nTar" placeholder="Tarjimon (bo'lsa)"><input id="nTy" class="sm" inputmode="numeric" placeholder="Vafot yili"></div>
+      <div class="f"><input id="nMua" placeholder="Muallif *"></div>
+      <div class="f"><input id="nTar" placeholder="Tarjimon (bo'lsa)"></div>
       <p class="note">ID avtomatik beriladi. Muqova, sahifa va QR yasaladi.</p>
     </div>
     <h2>Fayllar va havolalar (ixtiyoriy)</h2>
@@ -271,15 +269,12 @@ var openBook = function (k, qayta) {
     <div>Muqova: ${k.maxsus ? 'yuklangan rasm' + (k.qrsiz ? ' (QR siz)' : '') : 'avtomatik'}</div>`;
   if (!qayta) {
     $('iNom').value = k.nomi; $('iMua').value = k.muallif;
-    $('iMy').value = k.my || ''; $('iTy').value = k.ty || '';
     $('iYt').value = k.yt || ''; $('iQism').value = k.qism || '';
     fzBook.tozala();
     $('cQr').checked = !k.qrsiz;
   }
   $('lockF').classList.toggle('hidden', k.ochiq); fzBook.ochiq(k.ochiq);
-  $('lockF').innerHTML = `🔒 Bu kitob jamoat mulki deb tasdiqlanmagan (${esc(k.sabab)}). PDF va audio FAYL faqat jamoat mulki kitoblariga qo'yiladi. Quyida faqat YouTube havolasi qo'shish mumkin.`
-    + (k.huquq !== 'Himoyada' ? '<br>Agar muallif 70 yildan oldin vafot etgan bo\'lsa, yuqorida vafot yilini kiriting.' : '');
-  $('iTy').classList.toggle('hidden', !k.tarjimon);
+  $('lockF').innerHTML = `🔒 Bu kitob jamoat mulki deb tasdiqlanmagan (${esc(k.sabab)}). PDF va audio FAYL faqat jamoat mulki kitoblariga qo'yiladi. Quyida faqat YouTube havolasi qo'shish mumkin.`;
   if (!qayta) show('vBook');
 }
 
@@ -322,12 +317,6 @@ document.querySelectorAll('[data-save]').forEach(b => b.onclick = () => {
   const id = cur.id, t = b.dataset.save;
   if (t === 'nom') { const v = $('iNom').value.trim(); if (!v) return toast('Nom bo\'sh', true); return yubor(`/nom ${id} ${v}`); }
   if (t === 'muallif') { const v = $('iMua').value.trim(); if (!v) return toast('Muallif bo\'sh', true); return yubor(`/muallif ${id} ${v}`); }
-  if (t === 'yil') {
-    const a = $('iMy').value.trim(), c = $('iTy').value.trim();
-    if (!/^\d{3,4}$/.test(a)) return toast('Muallif vafot yilini yozing (masalan 1938)', true);
-    if (c && !/^\d{3,4}$/.test(c)) return toast('Tarjimon vafot yili noto\'g\'ri', true);
-    return yubor(`/yil ${id} ${a}${c ? ' ' + c : ''}`);
-  }
   if (t === 'yt') {
     const links = $('iYt').value.split(/\s+/).filter(x => /^https?:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//.test(x));
     if (!links.length) return toast('YouTube havolasini kiriting', true);
@@ -455,37 +444,25 @@ openBook = function (k, qayta) { _open(k, qayta); fzBook.pdfDan(k.pdf || 0); };
 
 // yangi kitob
 const fzNew = FaylTo($('fzNew'));
-function yangiOchiqmi() {
-  const y = new Date().getFullYear(), my = +$('nMy').value.trim(), t = $('nTar').value.trim(), ty = +$('nTy').value.trim();
-  if (!my) return [false, 'muallif vafot yili yozilmagan'];
-  if (my + 70 >= y) return [false, `muallif ${my} yilda vafot etgan`];
-  if (t && !ty) return [false, 'tarjimon vafot yili yozilmagan'];
-  if (t && ty + 70 >= y) return [false, `tarjimon ${ty} yilda vafot etgan`];
-  return [true, ''];
-}
 function yangiHuquq() {
-  const [ok, sb] = yangiOchiqmi();
-  fzNew.ochiq(ok);
-  $('lockN').classList.toggle('hidden', ok);
-  $('lockN').textContent = `🔒 PDF va audio fayl faqat jamoat mulki kitobiga qo'shiladi (${sb}). Vafot yili 70 yildan oldin bo'lsa, yuqorida kiriting. Hozircha faqat YouTube havolasi.`;
+  fzNew.ochiq(false);
+  $('lockN').textContent = `🔒 PDF va audio fayl faqat jamoat mulki kitobiga qo'shiladi. Yangi kitob «Tekshirilsin» holatida yaratiladi, hozircha faqat YouTube havolasi.`;
 }
-['nMy', 'nTar', 'nTy'].forEach(x => $(x).addEventListener('input', yangiHuquq));
 yangiHuquq();
 
 $('bNewGo').onclick = async () => {
-  const n = $('nNom').value.trim(), m = $('nMua').value.trim(), my = $('nMy').value.trim(), t = $('nTar').value.trim(), ty = $('nTy').value.trim();
+  const n = $('nNom').value.trim(), m = $('nMua').value.trim(), t = $('nTar').value.trim();
   if (!n || !m) return toast('Nomi va muallif majburiy', true);
-  if ((my && !/^\d{3,4}$/.test(my)) || (ty && !/^\d{3,4}$/.test(ty))) return toast('Vafot yili 4 xonali son bo\'lsin', true);
   if (/\|/.test(n + m + t)) return toast('«|» belgisi ishlatmang', true);
   if (/YANGI/.test(n + m + t)) return toast('Nomda katta harfli «YANGI» so\'zi bo\'lmasin', true);
-  const q = [n, m, my, t, ty]; while (q.length > 2 && !q[q.length - 1]) q.pop();
+  const q = [n, m, t]; while (q.length > 2 && !q[q.length - 1]) q.pop();
   const reja = [{ text: '/yangi ' + q.join(' | ') }, ...fzNew.reja('YANGI')];
   $('bNewGo').disabled = true;
   const ok = await paketYubor(reja, 'pNew', $('nHolat'));
   $('bNewGo').disabled = false;
   if (!ok) return;
   toast(`✅ Yangi kitob${reja.length > 1 ? ` va ${reja.length - 1} ta fayl/havola` : ''} yuborildi. ID va natija 1–2 daqiqada bot chatiga keladi.`);
-  ['nNom', 'nMua', 'nMy', 'nTar', 'nTy'].forEach(x => $(x).value = '');
+  ['nNom', 'nMua', 'nTar'].forEach(x => $(x).value = '');
   fzNew.tozala(); yangiHuquq(); kechroq();
   show('vList');
 };

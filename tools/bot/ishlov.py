@@ -409,25 +409,6 @@ def audio_bolakla(fayl, ext):
     return fl
 
 
-def tayyor_yil(id_, arg):
-    yillar = [int(x) for x in re.findall(r'(?<!\d)(\d{3,4})(?!\d)', arg)]
-    if not yillar:
-        raise Xato(f'Vafot yilini yozing: /yil {id_} 1938 (tarjima bo\'lsa, ikkinchi raqam tarjimon vafot yili)')
-
-    def bajar():
-        wb, ws, hdr, rows = katalog(); d = kitob(rows, id_)
-        G.setcell(ws, hdr, d['_row'], 'Muallif vafot yili', yillar[0]); d['Muallif vafot yili'] = yillar[0]
-        if len(yillar) > 1:
-            G.setcell(ws, hdr, d['_row'], 'Tarjimon vafot yili', yillar[1]); d['Tarjimon vafot yili'] = yillar[1]
-        d2 = dict(d, Huquq='Jamoat mulki')
-        ok, sabab = G.ochiqmi(d2)
-        G.setcell(ws, hdr, d['_row'], 'Huquq', 'Jamoat mulki' if ok else 'Himoyada')
-        wb.save(G.KATALOG)
-        return dict(matn=f'✅ {id_}: vafot yili {", ".join(map(str, yillar))}. Huquq: '
-                         + ('Jamoat mulki — endi PDF va audio fayl qabul qilinadi.' if ok else f'Himoyada ({E(sabab)}).'))
-    return bajar, f'{id_}: vafot yili (Telegram bot)'
-
-
 def tayyor_youtube(id_, text):
     links = [u.rstrip(').,;') for u in URL.findall(text) if re.search(r'(youtube\.com|youtu\.be)/', u)]
     try:
@@ -497,12 +478,10 @@ def tayyor_tozala(id_, nima):
 def tayyor_yangi(arg):
     q = [x.strip() for x in arg.split('|')]
     if len(q) < 2 or not q[0] or not q[1]:
-        raise Xato('Format: /yangi Nomi | Muallif | muallif vafot yili | tarjimon | tarjimon vafot yili\n'
-                   'Kamida nomi va muallif. Masalan: /yangi O\'tgan kunlar | Abdulla Qodiriy | 1938')
+        raise Xato('Format: /yangi Nomi | Muallif | tarjimon\n'
+                   'Kamida nomi va muallif. Masalan: /yangi O\'tgan kunlar | Abdulla Qodiriy')
     nomi, muallif = q[0], q[1]
-    my = G.yil(q[2]) if len(q) > 2 else None
-    tarj = q[3] if len(q) > 3 and q[3] else None
-    ty = G.yil(q[4]) if len(q) > 4 else None
+    tarj = q[2] if len(q) > 2 and q[2] else None
 
     def bajar():
         wb, ws, hdr, rows = katalog()
@@ -512,10 +491,8 @@ def tayyor_yangi(arg):
         n = max(int(s(d['ID'])[1:]) for d in rows if re.fullmatch(r'K\d{3}', s(d['ID']))) + 1
         id_ = f'K{n:03d}'
         d = {c: None for c in G.COLS}
-        d.update({'ID': id_, 'Nomi': nomi, 'Muallif': muallif, 'Tarjimon': tarj, 'Muallif vafot yili': my,
-                  'Tarjimon vafot yili': ty, 'Huquq': 'Jamoat mulki', 'Holat': 'Yangi'})
-        if not G.ochiqmi(d)[0]:
-            d['Huquq'] = 'Tekshirilsin' if my is None else 'Himoyada'
+        d.update({'ID': id_, 'Nomi': nomi, 'Muallif': muallif, 'Tarjimon': tarj,
+                  'Huquq': 'Tekshirilsin', 'Holat': 'Yangi'})
         r = ws.max_row + 1
         for c in G.COLS:
             G.setcell(ws, hdr, r, c, d[c])
@@ -524,7 +501,7 @@ def tayyor_yangi(arg):
         log = qur([id_], muqova_saqla=False)
         ok, sabab = G.ochiqmi(d)
         return dict(id=id_, matn=f'✅ Yangi kitob: <b>{id_}</b> «{E(nomi)}» — {E(muallif)}\nHuquq: {d["Huquq"]}'
-                         + (' (PDF va audio fayl qabul qilinadi)' if ok else f' ({E(sabab)}). Vafot yili ma\'lum bo\'lsa: /yil {id_} 1938')
+                         + (' (PDF va audio fayl qabul qilinadi)' if ok else f' ({E(sabab)})')
                          + f'\n{sahifa(id_)}\n\nEndi shu ID bilan muqova rasmi, PDF yoki havolalarni yuboring (izohga «{id_}» yozing).',
                     rasmlar=[(os.path.join(REPO, 'muqova', f'{id_}.jpg'), f'{id_} · muqova')],
                     hujjatlar=[(os.path.join(REPO, 'qr', f'{id_}.png'), 'QR (stiker uchun)', f'{id_}-QR.png'),
@@ -550,10 +527,9 @@ YORDAM = """<b>Elektron kutubxona · admin bot</b>
 • Havola: <code>K040 https://youtu.be/…</code> (bir nechta video yoki pleylist; pleylistdan keyin qismlar soni: <code>K040 https://youtube.com/playlist?list=… 12</code>)
 • PDF havolasi: <code>K040 https://…/kitob.pdf</code>
 /tozala K040 pdf | audio | youtube | muqova
-/yil K040 1938 — muallif vafot yili (tarjima bo'lsa: <code>/yil K040 1938 1950</code>)
 
 <b>Yangi kitob</b>
-/yangi Nomi | Muallif  (vafot yili ixtiyoriy: <code>/yangi Nomi | Muallif | 1938</code>)
+/yangi Nomi | Muallif  (tarjima bo'lsa: <code>/yangi Nomi | Muallif | Tarjimon</code>)
 
 <b>Qoidalar</b>
 • PDF va audio FAYL faqat jamoat mulki kitoblariga qabul qilinadi (muallif va tarjimon vafot etganiga 70 yildan oshgan). Himoyadagi kitobga faqat YouTube havolasi.
@@ -576,7 +552,7 @@ def tahlil(msg, tg, tmp):
         return amal_top(arg, tg, chat)
     if cmd == 'yangi':
         return tayyor_yangi(arg)
-    if cmd in ('kitob', 'muqova', 'nom', 'muallif', 'tozala', 'yil') and not id_:
+    if cmd in ('kitob', 'muqova', 'nom', 'muallif', 'tozala') and not id_:
         raise Xato(f'Kitob ID sini yozing, masalan: /{cmd} K040')
     if cmd == 'kitob':
         return amal_karta(id_, tg, chat)
@@ -585,8 +561,6 @@ def tahlil(msg, tg, tmp):
     if cmd in ('nom', 'muallif'):
         qiymat = re.sub(r'^\s*[Kk][ -]?\d{1,3}\s*', '', arg).strip()
         return tayyor_nom(id_, 'Nomi' if cmd == 'nom' else 'Muallif', qiymat)
-    if cmd == 'yil':
-        return tayyor_yil(id_, re.sub(r'^\s*[Kk][ -]?\d{1,3}\s*', '', arg))
     if cmd == 'tozala':
         nima = re.sub(r'^\s*[Kk][ -]?\d{1,3}\s*', '', arg).strip().split()
         return tayyor_tozala(id_, nima[0] if nima else '')

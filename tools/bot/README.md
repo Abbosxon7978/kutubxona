@@ -51,8 +51,7 @@ Botda chap pastdagi «Kutubxona» menyu tugmasi yoki `/app` buyrug'i panelni och
 | `K040 https://youtu.be/…` | YouTube audio almashadi (bir nechta video yoki pleylist; pleylistdan keyin qismlar soni) |
 | `K040 https://…/kitob.pdf` | PDF havoladan yuklanadi (95 MB gacha) |
 | `/tozala K040 pdf\|audio\|youtube\|muqova` | Olib tashlash |
-| `/yangi Nomi \| Muallif` (vafot yili ixtiyoriy) | Yangi kitob: keyingi ID, sahifa, muqova, QR |
-| `/yil K040 1938` (tarjima: `/yil K040 1938 1950`) | Vafot yilini yozadi, huquq holatini o'zi aniqlaydi |
+| `/yangi Nomi \| Muallif` (tarjima bo'lsa: `\| Tarjimon`) | Yangi kitob: keyingi ID, sahifa, muqova, QR |
 | `/id` | O'z Telegram ID ingiz |
 
 ## Qoidalar (bot o'zi tekshiradi)
