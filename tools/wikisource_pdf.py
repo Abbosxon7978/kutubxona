@@ -5,7 +5,7 @@
 
 1-argument: Wikisource sahifa nomi (wikisource.org/wiki/<shu>). To'plam uchun: "Vanka + G'am + Eger".
 Matn ws-export.wmcloud.org orqali EPUB ko'rinishida olinadi (Wikimedia API ba'zi tarmoqlardan bloklanadi,
-ws-export esa ishlaydi). Faqat jamoat mulkidagi asarlar uchun ishlating.
+ws-export esa ishlaydi).
 Kerak: pip install beautifulsoup4 playwright
 """
 import argparse, html, io, os, re, sys, urllib.parse, urllib.request, zipfile

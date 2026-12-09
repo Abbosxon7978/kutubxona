@@ -16,7 +16,7 @@ Muqova, PDF, audio va havolalarni Telegram orqali qo'shish: [`tools/bot/README.m
 
 | Fayl | Vazifasi |
 |---|---|
-| `tools/katalog.xlsx` | Asosiy katalog. Varaqlar: **Kitoblar** (saytdagi har bir kitob), **Xulosa** (formulalar bilan hisob), **Ochiq kitoblar** (qo'shish mumkin bo'lgan jamoat mulki asarlari) |
+| `tools/katalog.xlsx` | Asosiy katalog. Varaqlar: **Kitoblar** (saytdagi har bir kitob), **Xulosa** (formulalar bilan hisob) |
 | `tools/kutubxona.py` | Generator: `tekshir`, `qur`, `katalog-tikla` |
 | `tools/muqova.py` | Faqat muqova: nom + muallif -> SVG, PNG (chop uchun 2560x3840), JPG (sayt uchun 600x900) |
 | `tools/wikisource_pdf.py` | Wikisource matnidan A5 PDF (to'q ko'k titul beti bilan) |
@@ -30,8 +30,7 @@ Muqova, PDF, audio va havolalarni Telegram orqali qo'shish: [`tools/bot/README.m
 |---|---|
 | ID | Keyingi raqam: K092, K093 … (QR shu manzilga olib boradi, keyin o'zgartirmang) |
 | Nomi, Muallif | Muqova va sahifa shundan yasaladi |
-| Tarjimon, vafot yillari | Tarjima bo'lsa, tarjimon va uning vafot yili **majburiy** |
-| Huquq | `Jamoat mulki` / `Himoyada` / `Tekshirilsin` |
+| Tarjimon | Tarjima bo'lsa |
 | PDF manba | Fayl yo'li (`Shaxsiy-ulashilmagan\Ufq - Said Ahmad\Ufq.pdf`), havola (`https://...pdf`) yoki `wikisource:Sahifa_nomi`. To'plam: `wikisource:Vanka + G‘am`. Bir necha kitob (1-kitob, 2-kitob): `;` bilan |
 | Audio (YouTube) | Bitta video, bir nechta video (har biri yangi qatorda yoki `;` bilan) yoki pleylist havolasi |
 | Audio qismlar soni | Pleylist bo'lsa, qismlar soni (raqamli tugmalar uchun) |
@@ -52,28 +51,16 @@ git add -A && git commit -m "K092 qo'shildi" && git push
 ## O'quvchilar uchun yuklab olish sahifasi (`yuklash/`)
 
 `qur` har safar `yuklash/index.html` ni ham qayta yasaydi; alohida: `python tools/kutubxona.py yuklash`.
-Ro'yxatga faqat Huquq = Jamoat mulki, 70 yil sharti bajarilgan, PDF fayli saytda bor va ID K039 dan boshlab bo'lgan kitoblar kiradi.
+Ro'yxatga PDF fayli saytda bor va ID K039 dan boshlab bo'lgan kitoblar kiradi.
 K001–K038 PDF lari haqida qaror hali yo'q, shuning uchun ular (K024, K035 ham) ro'yxatda ko'rsatilmaydi (`ESKI_OXIRGI = 38`).
-
-## Mualliflik huquqi qoidasi (generator o'zi tekshiradi)
-
-| Holat | Saytga nima chiqadi |
-|---|---|
-| Jamoat mulki, muallif (va tarjimon) vafotidan 70 yil o'tgan | PDF (o'qish + yuklab olish) va audio |
-| Himoyada yoki Tekshirilsin, YouTube havolasi bor | Faqat YouTube pleyer, PDF **qo'yilmaydi** |
-| Himoyada, audio yo'q | Katalog yozuvi ("Qayerda": depo kutubxonasi, Mutolaa) |
-| Jamoat mulki deb yozilgan, lekin vafot yili yo'q yoki 70 yil o'tmagan | Kitob **o'tkazib yuboriladi**, katalogni to'g'rilash so'raladi |
-
-2026 yilda ochiq: vafot yili 1955 yoki undan oldin (O'RQ-42, 35-modda: vafotdan keyingi yil 1-yanvaridan 70 yil).
-Himoyadagi kitob audiosi faqat YouTube embed. O'z audio fayli (`audio/Kxxx/01.mp3`) faqat jamoat mulki kitoblarida sahifaga chiqadi (Telegram bot qo'shadi).
 
 ## OneDrive bazasi
 
 | Papka | Nima saqlanadi | Ulashish |
 |---|---|---|
 | `Elektron kutubxona\Elektron kitoblar\` | K001–K038 asl PDF lari | |
-| `Elektron kutubxona\Shaxsiy-ulashilmagan\` | Himoyadagi kitoblarning PDF va audiolari | Ulashilmaydi |
-| `Elektron kutubxona\yangi-kitoblar\` | Jamoat mulkidan yasalgan PDF lar | |
+| `Elektron kutubxona\Shaxsiy-ulashilmagan\` | Ulashilmaydigan PDF va audiolar | Ulashilmaydi |
+| `Elektron kutubxona\yangi-kitoblar\` | Wikisource matnidan yasalgan PDF lar | |
 
 `PDF manba` da nisbiy yo'l yozilsa, u `--baza` papkasiga nisbatan olinadi.
 

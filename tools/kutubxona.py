@@ -9,13 +9,12 @@ Buyruqlar:
   python tools/kutubxona.py yuklash          o'quvchilar uchun PDF yuklab olish sahifasini (yuklash/) qayta yasaydi
   python tools/kutubxona.py katalog-tikla    saytdagi mavjud sahifalardan katalogni qayta tuzadi (bir martalik)
 
-Huquq tekshiruvi (2026-12-09 dan): o'chirilgan. PDF va audio fayl har qanday kitobga qo'yiladi;
-"Huquq" ustuni faqat ma'lumot uchun saqlanadi.
 """
 import argparse, datetime, glob, html, io, json, os, re, shutil, sys, unicodedata, urllib.parse, urllib.request
 
 import openpyxl
 from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -26,11 +25,10 @@ SAYT = 'https://abbosxon7978.github.io/kutubxona/'
 CHUNK_MB, CHUNK_PAGES = 5, 40      # 5 MB dan katta PDF telefon uchun 40 betlik bo'laklarga bo'linadi
 GITHUB_MAX_MB = 95                 # GitHub bitta faylni 100 MB gacha qabul qiladi
 
-COLS = ['ID', 'Nomi', 'Muallif', 'Tarjimon', 'Muallif vafot yili', 'Tarjimon vafot yili', 'Huquq',
+COLS = ['ID', 'Nomi', 'Muallif', 'Tarjimon',
         'PDF manba', 'Audio (YouTube)', 'Audio qismlar soni', 'Audio manba nomi', 'Izoh', 'Holat',
         'Sahifa turi', 'PDF qismlar', 'Kitob sahifasi (QR)']
-WIDTH = [7, 34, 26, 20, 10, 10, 15, 48, 48, 10, 18, 50, 13, 13, 9, 44]
-HUQUQ = ['Jamoat mulki', 'Himoyada', 'Tekshirilsin']
+WIDTH = [7, 34, 26, 20, 48, 48, 10, 18, 50, 13, 13, 9, 44]
 HOLAT = ['Yangi', 'Saytda', 'Qayta yasash', "To'xtatilgan"]
 
 FOOT = "<footer>TCh-2 Qo'qon lokomotiv deposi · Elektron kutubxona</footer></div></body></html>"
@@ -38,8 +36,8 @@ HEAD = ('<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="
         '<title>{t} — Elektron kutubxona</title><link rel="stylesheet" href="../../style.css?v=3"></head><body><div class="wrap">\n'
         '<header><a href="../../">📚 Elektron kutubxona</a></header><div class="book"><div class="cov"><img src="../../muqova/{id}.jpg" alt="{t} muqovasi"></div>'
         '<div><h1>{t}</h1><p class="au">{a}</p><span class="id">{id}</span></div></div>\n')
-QAYERDA = ("<h2>📚 Qayerda</h2><p class=\"note\">Bu kitobning nusxasi depo kutubxonasida bor. Mualliflik huquqi ostida bo'lgani uchun "
-           "matni saytga joylanmagan — kutubxonachidan so'rang yoki rasmiy ilovalardan o'qing: "
+QAYERDA = ("<h2>📚 Qayerda</h2><p class=\"note\">Bu kitobning nusxasi depo kutubxonasida bor. "
+           "Kutubxonachidan so'rang yoki rasmiy ilovalardan o'qing: "
            "<a href=\"https://mutolaa.com/\">Mutolaa</a>, <a href=\"https://books.yandex.ru/\">Yandex Books</a>.</p>\n")
 E = html.escape
 
@@ -74,11 +72,6 @@ def load(path):
 
 def setcell(ws, hdr, row, col, val):
     ws.cell(row, hdr.index(col) + 1).value = val
-
-
-def ochiqmi(d, bugun=None):
-    """(ruxsat, sabab). 70 yillik huquq tekshiruvi olib tashlangan: har doim ruxsat."""
-    return True, ''
 
 
 # ---------------------------------------------------------------- audio
@@ -125,7 +118,7 @@ def audio_html(a, n, manba):
 
 
 def audio_fayllar(id_):
-    """Saytdagi o'z audio fayllari: audio/Kxxx/01.mp3 ... (faqat jamoat mulki kitoblari uchun, Telegram bot qo'shadi)."""
+    """Saytdagi o'z audio fayllari: audio/Kxxx/01.mp3 ... (Telegram bot qo'shadi)."""
     return sorted(f for f in glob.glob(os.path.join(REPO, 'audio', id_, '*'))
                   if f.lower().endswith(('.mp3', '.m4a', '.ogg', '.oga', '.opus', '.aac', '.wav')))
 
@@ -184,7 +177,7 @@ def mb(p):
 
 
 # ---------------------------------------------------------------- sahifa
-def page_html(d, parts, audio, ruxsat_sabab, afayllar=()):
+def page_html(d, parts, audio, afayllar=()):
     id_, t, a = s(d['ID']), s(d['Nomi']), s(d['Muallif'])
     au = a + (f' · tarjima: {s(d["Tarjimon"])}' if s(d['Tarjimon']) else '')
     h = HEAD.format(id=id_, t=E(t), a=E(au))
@@ -199,8 +192,6 @@ def page_html(d, parts, audio, ruxsat_sabab, afayllar=()):
                   f'<a class="btn alt" href="../../pdf/{id_}-{i}.pdf" download="{E(nm)}.pdf">⬇️ {k + " " if k else ""}PDFni yuklab olish <span>{f"{size:.1f} MB" if size >= 1 else f"{max(1, round(size * 1024))} KB"}</span></a>')
     if audio:
         h += audio_html(audio, yil(d['Audio qismlar soni']), s(d['Audio manba nomi']))
-        if not parts:
-            h += "<p class=\"note\">Kitob matni mualliflik huquqi ostida, shuning uchun PDF berilmagan.</p>\n" if ruxsat_sabab else ''
     if afayllar:
         h += audio_fayl_html(s(d['ID']), afayllar, sarlavha=not audio)
     if not parts and not audio and not afayllar:
@@ -279,13 +270,11 @@ def hajm(p):
 
 
 def yuklash_list(rows):
-    """Yuklab olish sahifasiga kiradigan kitoblar: jamoat mulki (ochiqmi), K039 va undan keyingi, PDF fayli saytda bor."""
+    """Yuklab olish sahifasiga kiradigan kitoblar: K039 va undan keyingi, PDF fayli saytda bor."""
     out = []
     for d in rows:
         id_ = s(d['ID'])
         if not re.fullmatch(r'K\d{3}', id_) or int(id_[1:]) <= ESKI_OXIRGI or s(d['Holat']) != 'Saytda':
-            continue
-        if not ochiqmi(d)[0]:
             continue
         pi = page_info(id_)
         files = sorted(glob.glob(os.path.join(REPO, 'pdf', f'{id_}-[0-9].pdf')))
@@ -332,8 +321,6 @@ def cmd_tekshir(a):
             xato.append(f'{id_}: ID formati K + 3 raqam bo\'lishi kerak')
         if not s(d['Nomi']) or not s(d['Muallif']):
             xato.append(f'{id_}: Nomi yoki Muallif bo\'sh')
-        if s(d['Huquq']) not in HUQUQ:
-            xato.append(f'{id_}: Huquq ustuni {HUQUQ} dan biri bo\'lishi kerak')
         pi = page_info(id_)
         holat = s(d['Holat'])
         if holat != 'Saytda':   # eski qo'lda yasalgan sahifalarda murakkab audio bo'lishi mumkin
@@ -347,10 +334,6 @@ def cmd_tekshir(a):
             xato.append(f'{id_}: muqova/{id_}.jpg yo\'q')
         if pi and norm(pi['nomi']) != norm(s(d['Nomi'])):
             ogoh.append(f'{id_}: katalogdagi nom "{s(d["Nomi"])}" saytdagidan farq qiladi: "{pi["nomi"]}"')
-        has_pdf = bool(glob.glob(os.path.join(REPO, 'pdf', f'{id_}-[0-9].pdf')))
-        ok, sabab = ochiqmi(d)
-        if has_pdf and not ok:
-            xato.append(f'{id_} {s(d["Nomi"])}: saytda PDF bor, lekin ochiq emas ({sabab})')
         if holat in ('Yangi', 'Qayta yasash'):
             ogoh.append(f'{id_}: "qur" buyrug\'ini kutmoqda ({holat})')
     for p in sorted(glob.glob(os.path.join(REPO, 'k', 'K*'))):
@@ -372,7 +355,6 @@ def cmd_qur(a):
         id_, nomi = s(d['ID']), s(d['Nomi'])
         if not re.fullmatch(r'K\d{3}', id_) or not nomi or not s(d['Muallif']):
             log.append(f'{id_}: O\'TKAZIB YUBORILDI — ID/Nomi/Muallif to\'liq emas'); continue
-        ok, sabab = ochiqmi(d)
         try:
             audio = audio_parse(d['Audio (YouTube)'])
         except ValueError as e:
@@ -382,11 +364,7 @@ def cmd_qur(a):
             srcs = ['sayt:' + os.path.relpath(f, REPO).replace(os.sep, '/')
                     for f in sorted(glob.glob(os.path.join(REPO, 'pdf', f'{id_}-[0-9].pdf')))]
         parts = []
-        if srcs and not ok and s(d['Huquq']) == 'Jamoat mulki':
-            log.append(f'{id_}: O\'TKAZIB YUBORILDI — "Jamoat mulki" deb belgilangan, lekin {sabab}. Katalogni to\'g\'rilang.'); continue
-        if srcs and not ok:
-            log.append(f'{id_}: PDF saytga QO\'YILMADI ({sabab}). Sahifa {"audio" if audio else "katalog"} turida bo\'ladi.')
-        if srcs and ok:
+        if srcs:
             try:
                 for i, src in enumerate(srcs, 1):
                     dst = os.path.join(REPO, 'pdf', f'{id_}-{i}.pdf')
@@ -412,13 +390,11 @@ def cmd_qur(a):
                     parts.append(mb(dst))
             except Exception as e:
                 log.append(f'{id_}: XATO — PDF: {e}'); continue
-        afayllar = audio_fayllar(id_) if ok else []
-        if audio_fayllar(id_) and not ok:
-            log.append(f'{id_}: audio/{id_}/ dagi fayllar sahifaga QO\'YILMADI ({sabab}).')
+        afayllar = audio_fayllar(id_)
         turi = 'To\'liq' if parts else ('Audio' if audio or afayllar else 'Katalog')
         if not a.sinov:
             os.makedirs(os.path.join(REPO, 'k', id_), exist_ok=True)
-            open(os.path.join(REPO, 'k', id_, 'index.html'), 'w', encoding='utf-8').write(page_html(d, parts, audio, sabab, afayllar))
+            open(os.path.join(REPO, 'k', id_, 'index.html'), 'w', encoding='utf-8').write(page_html(d, parts, audio, afayllar))
             if not os.path.isfile(os.path.join(REPO, 'qr', f'{id_}.png')):
                 muqova.qr_png(id_, os.path.join(REPO, 'qr', f'{id_}.png'))
             mx = muqova.maxsus_manba(id_)
@@ -471,7 +447,7 @@ def cmd_tikla(a):
     if os.path.isfile(a.katalog):
         _, _, _, rows = load(a.katalog)
         old = {s(d['ID']): d for d in rows}
-    if os.path.isfile(a.katalog):          # boshqa varaqlar (Xulosa, Ochiq kitoblar) saqlanadi
+    if os.path.isfile(a.katalog):          # boshqa varaqlar (Xulosa) saqlanadi
         wb = openpyxl.load_workbook(a.katalog); pos = wb.sheetnames.index(SHEET)
         del wb[SHEET]; ws = wb.create_sheet(SHEET, pos)
     else:
@@ -494,8 +470,8 @@ def cmd_tikla(a):
         note = re.findall(r'<p class="note">(.*?)</p>', t)
         turi = "To'liq" if pi['pdf'] else ('Audio' if pi['audio'] else 'Katalog')
         g = lambda k, dflt=None: o.get(k) if s(o.get(k)) else dflt
-        ws.append([id_, pi['nomi'], pi['muallif'], g('Tarjimon'), g('Muallif vafot yili'), g('Tarjimon vafot yili'),
-                   g('Huquq', 'Tekshirilsin'), g('PDF manba'), g('Audio (YouTube)', '\n'.join(yt) or None),
+        ws.append([id_, pi['nomi'], pi['muallif'], g('Tarjimon'),
+                   g('PDF manba'), g('Audio (YouTube)', '\n'.join(yt) or None),
                    g('Audio qismlar soni', int(n_tr[0]) if len(n_tr) == 1 else None), g('Audio manba nomi'),
                    g('Izoh', html.unescape(re.sub('<[^>]+>', '', note[0])) if note and turi == 'Katalog' and 'nusxasi depo' not in note[0] else None),
                    'Saytda', turi, nparts or None, SAYT + f'k/{id_}/'])
@@ -514,9 +490,10 @@ def style(wb):
     for row in ws.iter_rows(min_row=2):
         for c in row:
             c.alignment = Alignment(wrap_text=True, vertical='top')
-    for col, vals in (('G', HUQUQ), ('M', HOLAT)):
-        dv = DataValidation(type='list', formula1='"' + ','.join(vals) + '"', allow_blank=True)
-        ws.add_data_validation(dv); dv.add(f'{col}2:{col}2000')
+    ws.data_validations.dataValidation = []
+    col = get_column_letter(COLS.index('Holat') + 1)
+    dv = DataValidation(type='list', formula1='"' + ','.join(HOLAT) + '"', allow_blank=True)
+    ws.add_data_validation(dv); dv.add(f'{col}2:{col}2000')
 
 
 def main():

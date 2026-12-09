@@ -47,7 +47,6 @@ button:disabled{opacity:.45;cursor:default}
 .rt>span{color:var(--mute);font-size:13.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bd{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}
 .b{font-size:11.5px;padding:1px 7px;border-radius:99px;background:var(--bg2);color:var(--mute)}
-.b.ok{color:var(--ok)} .b.lock{color:var(--lock)}
 .id{font:600 12px ui-monospace,Menlo,monospace;color:var(--mute)}
 .card{background:var(--card);border-radius:14px;padding:12px}
 .hero{display:flex;gap:14px;align-items:flex-start}
@@ -60,7 +59,6 @@ button:disabled{opacity:.45;cursor:default}
 .f>input,.f>select,.f>textarea{flex:1}
 .f>.sm{flex:0 0 92px}
 .note{font-size:13px;color:var(--mute);margin:6px 2px 0}
-.lockbox{font-size:13.5px;color:var(--lock);background:rgba(178,106,0,.09);border-radius:10px;padding:10px 12px;margin-top:6px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 label.ck{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:8px}
 label.ck input{width:20px;height:20px;accent-color:var(--acc)}
@@ -83,8 +81,6 @@ label.ck input{width:20px;height:20px;accent-color:var(--acc)}
 .fi em{font-style:normal;color:var(--mute);font-size:12px;flex:none}
 .fi button{padding:2px 9px;background:transparent;color:var(--danger);font-size:16px}
 .fi.ok{opacity:.55}
-.qulf{opacity:.4;pointer-events:none}
-.qulf .up input{display:none}
 a{color:var(--link)}
 </style>
 </head>
@@ -143,7 +139,6 @@ a{color:var(--link)}
 
     <h2>Kitob fayllari</h2>
     <div class="card">
-      <div id="lockF" class="lockbox hidden"></div>
       <div id="fzBook"></div>
     </div>
 
@@ -167,7 +162,6 @@ a{color:var(--link)}
     </div>
     <h2>Fayllar va havolalar (ixtiyoriy)</h2>
     <div class="card">
-      <div id="lockN" class="lockbox"></div>
       <div id="fzNew"></div>
     </div>
     <div class="f"><button id="bNewGo" style="flex:1">Kitob qo'shish</button></div>
@@ -223,11 +217,8 @@ async function load() {
 
 const FILTR = [
   ['all', 'Hammasi', () => true],
-  ['ochiq', '✅ Jamoat mulki', k => k.huquq === 'Jamoat mulki'],
-  ['lock', '🔒 Himoyada', k => !k.ochiq],
-  ['nopdf', 'PDF siz (ochiq)', k => k.ochiq && !k.pdf],
+  ['nopdf', 'PDF siz', k => !k.pdf],
   ['noaudio', 'Audiosiz', k => !k.yt && !k.audio],
-  ['tek', 'Huquq tekshirilsin', k => k.huquq === 'Tekshirilsin' || !k.huquq],
   ['maxsus', 'Maxsus muqova', k => k.maxsus],
 ];
 function renderChips() {
@@ -236,7 +227,7 @@ function renderChips() {
 $('chips').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; filt = b.dataset.f; renderChips(); renderList(); };
 
 function badges(k) {
-  const b = [k.ochiq ? '<span class="b ok">ochiq</span>' : '<span class="b lock">🔒</span>'];
+  const b = [];
   if (k.pdf) b.push(`<span class="b">PDF${k.pdf > 1 ? ' ×' + k.pdf : ''}</span>`);
   if (k.yt) b.push('<span class="b">YouTube</span>');
   if (k.audio) b.push(`<span class="b">🎧 ${k.audio}</span>`);
@@ -272,7 +263,7 @@ var openBook = function (k, qayta) {
   $('dId').textContent = k.id; $('dNom').textContent = k.nomi;
   $('dMua').textContent = k.muallif + (k.tarjimon ? ' · tarjima: ' + k.tarjimon : '');
   const yt = k.yt_tur === 'list' ? 'pleylist' + (k.qism ? `, ${k.qism} qism` : '') : k.yt_tur ? k.yt_tur + ' ta video' : "yo'q";
-  $('dSt').innerHTML = `<div>${esc(k.huquq || 'Huquq yozilmagan')}</div>
+  $('dSt').innerHTML = `
     <div>PDF: ${k.pdf || "yo'q"} · YouTube: ${yt} · audio: ${k.audio || "yo'q"}</div>
     <div>Muqova: ${k.maxsus ? 'yuklangan rasm' + (k.qrsiz ? ' (QR siz)' : '') : 'avtomatik'}</div>`;
   if (!qayta) {
@@ -281,8 +272,6 @@ var openBook = function (k, qayta) {
     fzBook.tozala();
     $('cQr').checked = !k.qrsiz;
   }
-  $('lockF').classList.toggle('hidden', k.ochiq); fzBook.ochiq(k.ochiq);
-  $('lockF').innerHTML = `🔒 Bu kitob jamoat mulki deb tasdiqlanmagan (${esc(k.sabab)}). PDF va audio FAYL faqat jamoat mulki kitoblariga qo'yiladi. Quyida faqat YouTube havolasi qo'shish mumkin.`;
   if (!qayta) show('vBook');
 }
 
@@ -342,7 +331,7 @@ const YT = /^https?:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//i;
 const AUD_URL = /\.(mp3|m4a|ogg|oga|opus|aac|wav)(\?.*)?$/i;
 const hajm = b => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
 function FaylTo(el, prefiks) {
-  const S = { pdf: [], aud: [], ochiq: true };
+  const S = { pdf: [], aud: [] };
   el.className = 'fz';
   el.innerHTML = `
     <div class="fo"><h3>📄 PDF (har biri alohida qism: 1-kitob, 2-kitob…)</h3>
@@ -360,8 +349,6 @@ function FaylTo(el, prefiks) {
       q(`[data-l=${k}]`).innerHTML = S[k].map((x, i) => `<div class="fi"><em>${k === 'pdf' ? (i + 1 + (S.pdfDan || 0)) + '-kitob' : x.yt ? 'YouTube' : '🎧'}</em>
         <span>${esc(x.f ? x.f.name : x.u)}</span><em>${x.f ? hajm(x.f.size) : 'havola'}</em><button data-x="${k}:${i}" aria-label="Olib tashlash">✕</button></div>`).join('');
     }
-    el.querySelectorAll('.fo').forEach(x => { x.classList.toggle('qulf', !S.ochiq); x.querySelectorAll('input,button').forEach(i => i.disabled = !S.ochiq); });
-    q('[data-u=aud]').placeholder = S.ochiq ? 'https://youtu.be/…  yoki  https://…/qism.mp3' : 'https://youtu.be/…  (faqat YouTube)';
     const n = S.pdf.length + S.aud.length;
     q('[data-n]').textContent = n ? `${n} ta element tanlandi. Fayl 49 MB gacha (kattasini bot chatiga yuboring).` : 'Fayl 49 MB gacha (kattasini bot chatiga yuboring).';
     el.dispatchEvent(new Event('ozgardi'));
@@ -380,7 +367,7 @@ function FaylTo(el, prefiks) {
     const a = e.target.closest('[data-a]'); if (!a) return;
     const k = a.dataset.a, inp = q(`[data-u=${k}]`), u = inp.value.trim();
     if (!/^https?:\/\/\S+$/.test(u)) return toast('Havola https:// bilan boshlanishi kerak', true);
-    if (k === 'aud' && !YT.test(u) && !(S.ochiq && AUD_URL.test(u))) return toast(S.ochiq ? 'YouTube yoki .mp3/.m4a havolasi bo\'lsin' : 'Himoyadagi kitobga faqat YouTube havolasi', true);
+    if (k === 'aud' && !YT.test(u) && !AUD_URL.test(u)) return toast('YouTube yoki .mp3/.m4a havolasi bo\'lsin', true);
     if (k === 'pdf' && YT.test(u)) return toast('YouTube havolasini «Audio» bo\'limiga qo\'shing', true);
     S[k].push({ u, yt: YT.test(u) }); inp.value = ''; draw();
   });
@@ -388,7 +375,6 @@ function FaylTo(el, prefiks) {
   return {
     S, bosh: () => !S.pdf.length && !S.aud.length,
     tozala() { S.pdf = []; S.aud = []; draw(); },
-    ochiq(v) { S.ochiq = v; if (!v) { S.pdf = []; S.aud = S.aud.filter(x => x.yt); } draw(); },
     pdfDan(n) { S.pdfDan = n; draw(); },
     // Paket elementlari: ID o'rniga `id` (yangi kitobda 'YANGI'). mavjudYt — kitobdagi eski YouTube havolalari (yangilari qo'shiladi)
     reja(id, mavjudYt = []) {
@@ -452,11 +438,6 @@ openBook = function (k, qayta) { _open(k, qayta); fzBook.pdfDan(k.pdf || 0); };
 
 // yangi kitob
 const fzNew = FaylTo($('fzNew'));
-function yangiHuquq() {
-  fzNew.ochiq(true);
-  $('lockN').classList.add('hidden');
-}
-yangiHuquq();
 
 $('bNewGo').onclick = async () => {
   const n = $('nNom').value.trim(), m = $('nMua').value.trim(), t = $('nTar').value.trim();
@@ -471,7 +452,7 @@ $('bNewGo').onclick = async () => {
   if (!ok) return;
   toast(`✅ Yangi kitob${reja.length > 1 ? ` va ${reja.length - 1} ta fayl/havola` : ''} yuborildi. ID va natija 1–2 daqiqada bot chatiga keladi.`);
   ['nNom', 'nMua', 'nTar'].forEach(x => $(x).value = '');
-  fzNew.tozala(); yangiHuquq(); kechroq();
+  fzNew.tozala(); kechroq();
   show('vList');
 };
 

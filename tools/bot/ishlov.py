@@ -123,16 +123,6 @@ def pdf_fayllar(id_):
     return sorted(glob.glob(os.path.join(REPO, 'pdf', f'{id_}-[0-9].pdf')))
 
 
-def eski_pdf_qorovul(d):
-    """K001–K038 kabi: saytda PDF bor, lekin katalogda ochiq deb tasdiqlanmagan. Qayta yasash PDFni olib tashlaydi."""
-    ok, sabab = G.ochiqmi(d)
-    pi = G.page_info(s(d['ID']))
-    if pi and pi['pdf'] and not ok:
-        raise Xato(f'{s(d["ID"])} sahifasida PDF bor, lekin katalogda jamoat mulki deb tasdiqlanmagan ({sabab}). '
-                   'Sahifani qayta yasash bu PDFni olib tashlaydi, K001–K038 bo\'yicha esa qaror hali yo\'q. '
-                   f'Avval PDFni olib tashlash kerak bo\'lsa: /tozala {s(d["ID"])} pdf')
-
-
 def qayta_yasash(id_, muqova_saqla=True, yt_ozgardi=False):
     """Bitta kitob sahifasini katalogdan qayta yasaydi (mavjud PDF qayta yuklanmaydi), bosh sahifa, oqish, yuklash yangilanadi."""
     wb, ws, hdr, rows = katalog()
@@ -226,7 +216,6 @@ def fayl_turi(msg):
 def amal_karta(id_, tg, chat):
     _, _, _, rows = katalog()
     d = kitob(rows, id_)
-    ok, sabab = G.ochiqmi(d)
     try:
         yt = G.audio_parse(d['Audio (YouTube)'])
     except ValueError:
@@ -236,7 +225,7 @@ def amal_karta(id_, tg, chat):
     pdfs, af = pdf_fayllar(id_), G.audio_fayllar(id_)
     cap = (f'<b>{id_}</b> · {E(s(d["Nomi"]))}\n{E(s(d["Muallif"]))}'
            + (f' · tarjima: {E(s(d["Tarjimon"]))}' if s(d['Tarjimon']) else '') +
-           f'\n\nHuquq: {E(s(d["Huquq"]) or "—")}' + (' ✅ ochiq' if ok else f' 🔒 ({E(sabab)})') +
+           '\n' +
            f'\nPDF: {len(pdfs)} ta · YouTube: {yt_t} · audio fayl: {len(af)} ta'
            f'\nMuqova: {"admin yuborgan rasm" if M.maxsus_manba(id_) else "avtomatik"}'
            f'\n{sahifa(id_)}\n\n<i>Shu xabarga javob qilib rasm, PDF, audio yoki YouTube havolasini yuboring.</i>')
@@ -341,11 +330,6 @@ def tayyor_pdf(id_, fayl, qism, manba_nomi):
 
     def bajar():
         wb, ws, hdr, rows = katalog(); d = kitob(rows, id_)
-        ok, sabab = G.ochiqmi(d)
-        if not ok:
-            raise Xato(f'{id_} «{E(s(d["Nomi"]))}» jamoat mulki emas ({sabab}). Mualliflik huquqi ostidagi kitobning PDF fayli '
-                       'saytga qo\'yilmaydi. Buning o\'rniga YouTube audio havolasini yuborishingiz mumkin.')
-        mavjud = pdf_fayllar(id_)
         q = qism or 1
         if q > len(mavjud) + 1:
             raise Xato(f'{id_} da hozir {len(mavjud)} ta PDF bor. Keyingisi {len(mavjud) + 1}-qism bo\'ladi.')
@@ -373,12 +357,6 @@ def tayyor_audio_fayl(id_, fayl, nom):
 
     def bajar():
         _, _, _, rows = katalog(); d = kitob(rows, id_)
-        ok, sabab = G.ochiqmi(d)
-        if not ok:
-            raise Xato(f'{id_} «{E(s(d["Nomi"]))}» jamoat mulki emas ({sabab}). Himoyadagi kitobning audio fayli saytga '
-                       'qo\'yilmaydi. YouTube havolasini yuboring: sahifada faqat YouTube pleyeri ko\'rsatiladi.')
-        eski_pdf_qorovul(d)
-        papka = os.path.join(REPO, 'audio', id_)
         os.makedirs(papka, exist_ok=True)
         n = len(G.audio_fayllar(id_)) + 1
         bolak = audio_bolakla(fayl, ext)
@@ -422,7 +400,6 @@ def tayyor_youtube(id_, text):
 
     def bajar():
         wb, ws, hdr, rows = katalog(); d = kitob(rows, id_)
-        eski_pdf_qorovul(d)
         G.setcell(ws, hdr, d['_row'], 'Audio (YouTube)', '\n'.join(links))
         G.setcell(ws, hdr, d['_row'], 'Audio qismlar soni', son)
         G.setcell(ws, hdr, d['_row'], 'Audio manba nomi', None)
@@ -466,7 +443,6 @@ def tayyor_tozala(id_, nima):
         elif nima == 'audio':
             shutil.rmtree(os.path.join(REPO, 'audio', id_), ignore_errors=True)
         else:
-            eski_pdf_qorovul(d)
             G.setcell(ws, hdr, d['_row'], 'Audio (YouTube)', None)
             G.setcell(ws, hdr, d['_row'], 'Audio qismlar soni', None)
         wb.save(G.KATALOG)
@@ -491,17 +467,14 @@ def tayyor_yangi(arg):
         n = max(int(s(d['ID'])[1:]) for d in rows if re.fullmatch(r'K\d{3}', s(d['ID']))) + 1
         id_ = f'K{n:03d}'
         d = {c: None for c in G.COLS}
-        d.update({'ID': id_, 'Nomi': nomi, 'Muallif': muallif, 'Tarjimon': tarj,
-                  'Huquq': 'Tekshirilsin', 'Holat': 'Yangi'})
+        d.update({'ID': id_, 'Nomi': nomi, 'Muallif': muallif, 'Tarjimon': tarj, 'Holat': 'Yangi'})
         r = ws.max_row + 1
         for c in G.COLS:
             G.setcell(ws, hdr, r, c, d[c])
         wb.save(G.KATALOG)
         chromium()
         log = qur([id_], muqova_saqla=False)
-        ok, sabab = G.ochiqmi(d)
-        return dict(id=id_, matn=f'✅ Yangi kitob: <b>{id_}</b> «{E(nomi)}» — {E(muallif)}\nHuquq: {d["Huquq"]}'
-                         + (' (PDF va audio fayl qabul qilinadi)' if ok else f' ({E(sabab)})')
+        return dict(id=id_, matn=f'✅ Yangi kitob: <b>{id_}</b> «{E(nomi)}» — {E(muallif)}'
                          + f'\n{sahifa(id_)}\n\nEndi shu ID bilan muqova rasmi, PDF yoki havolalarni yuboring (izohga «{id_}» yozing).',
                     rasmlar=[(os.path.join(REPO, 'muqova', f'{id_}.jpg'), f'{id_} · muqova')],
                     hujjatlar=[(os.path.join(REPO, 'qr', f'{id_}.png'), 'QR (stiker uchun)', f'{id_}-QR.png'),
@@ -513,7 +486,7 @@ YORDAM = """<b>Elektron kutubxona · admin bot</b>
 
 <b>Kitobni topish</b>
 /top Qodiriy — nom yoki muallif bo'yicha qidirish
-/kitob K040 — kitob kartasi (muqova, huquq, fayllar)
+/kitob K040 — kitob kartasi (muqova, fayllar)
 
 <b>Muqova</b>
 • Rasm yuboring, izohga <code>K040</code> yozing (yoki kitob kartasiga javob qiling). QR o'ng pastki burchakka o'zi qo'yiladi. QR kerak bo'lmasa: <code>K040 qrsiz</code>
@@ -532,7 +505,6 @@ YORDAM = """<b>Elektron kutubxona · admin bot</b>
 /yangi Nomi | Muallif  (tarjima bo'lsa: <code>/yangi Nomi | Muallif | Tarjimon</code>)
 
 <b>Qoidalar</b>
-• PDF va audio FAYL har qanday kitobga qabul qilinadi.
 • Fayl hajmi 2 GB gacha. 95 MB dan katta audio saytga bo'laklab qo'yiladi; 95 MB dan katta PDF qabul qilinmaydi (GitHub chegarasi).
 • Har o'zgarishdan keyin sayt 1–2 daqiqada yangilanadi."""
 
@@ -657,7 +629,6 @@ def kitoblar_json():
         id_ = s(d['ID'])
         if not re.fullmatch(r'K\d{3}', id_):
             continue
-        ok, sabab = G.ochiqmi(d)
         try:
             yt = G.audio_parse(d['Audio (YouTube)'])
         except ValueError:
@@ -666,8 +637,6 @@ def kitoblar_json():
         v = hashlib.md5(open(jp, 'rb').read()).hexdigest()[:8] if os.path.isfile(jp) else ''
         out.append({
             'id': id_, 'nomi': s(d['Nomi']), 'muallif': s(d['Muallif']), 'tarjimon': s(d['Tarjimon']),
-            'my': G.yil(d['Muallif vafot yili']), 'ty': G.yil(d['Tarjimon vafot yili']),
-            'huquq': s(d['Huquq']), 'ochiq': ok, 'sabab': sabab,
             'pdf': len(pdf_fayllar(id_)), 'audio': len(G.audio_fayllar(id_)),
             'yt': s(d['Audio (YouTube)']), 'yt_tur': ('list' if yt and 'list' in yt else len(yt['ids']) if yt else 0),
             'qism': int(re.search(r'\d+', s(d['Audio qismlar soni'])).group()) if re.search(r'\d+', s(d['Audio qismlar soni'])) else None,
