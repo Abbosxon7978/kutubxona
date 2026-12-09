@@ -29,8 +29,11 @@ button,.btn{font:inherit;font-weight:600;border:0;border-radius:10px;padding:10p
 button.alt{background:var(--card);color:var(--link);border:1px solid var(--line)}
 button.del{background:transparent;color:var(--danger);border:1px solid var(--line)}
 button:disabled{opacity:.45;cursor:default}
-.chips{display:flex;gap:6px;overflow-x:auto;padding:0 0 8px;scrollbar-width:none}
-.chips::-webkit-scrollbar{display:none}
+.chipw{position:relative;display:flex;align-items:center;gap:4px;margin-bottom:6px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scroll-behavior:smooth;scrollbar-width:thin;scrollbar-color:var(--mute) transparent;flex:1;min-width:0}
+.chips::-webkit-scrollbar{height:5px}
+.chips::-webkit-scrollbar-thumb{background:var(--mute);border-radius:9px}
+.sar{flex:none;width:30px;height:30px;padding:0;border-radius:50%;background:var(--card);color:var(--link);border:1px solid var(--line);font-size:17px;line-height:1;margin-bottom:6px}
 .chip{flex:none;padding:6px 12px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--ink);font-weight:500;font-size:13.5px}
 .chip.on{background:var(--acc);color:var(--acc-ink);border-color:transparent}
 .list{background:var(--card);border-radius:14px;overflow:hidden}
@@ -71,6 +74,14 @@ label.ck input{width:20px;height:20px;accent-color:var(--acc)}
 .warn{background:rgba(178,106,0,.12);color:var(--lock);border-radius:12px;padding:10px 12px;font-size:13.5px;margin-bottom:10px}
 .top{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .hidden{display:none!important}
+.fz h3{font-size:14px;margin:12px 2px 6px}
+.fz h3:first-child{margin-top:0}
+.fl{display:flex;flex-direction:column;gap:6px}
+.fi{display:flex;gap:8px;align-items:center;background:var(--bg2);border-radius:9px;padding:7px 8px 7px 10px;font-size:13.5px}
+.fi span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fi em{font-style:normal;color:var(--mute);font-size:12px;flex:none}
+.fi button{padding:2px 9px;background:transparent;color:var(--danger);font-size:16px}
+.fi.ok{opacity:.55}
 a{color:var(--link)}
 </style>
 </head>
@@ -82,7 +93,7 @@ a{color:var(--link)}
   <section id="vList">
     <div class="top"><h1>📚 Elektron kutubxona</h1><button id="bNew">+ Yangi kitob</button></div>
     <div class="bar"><input id="q" type="search" placeholder="Nomi, muallif yoki K040" autocomplete="off"></div>
-    <div class="chips" id="chips"></div>
+    <div class="chipw"><button class="sar" id="chL" aria-label="Chapga">‹</button><div class="chips" id="chips"></div><button class="sar" id="chR" aria-label="O'ngga">›</button></div>
     <div class="list" id="list"><div class="empty">Yuklanmoqda…</div></div>
     <p class="note" id="cnt"></p>
   </section>
@@ -132,16 +143,7 @@ a{color:var(--link)}
     <h2>Kitob fayllari</h2>
     <div class="card">
       <div id="lockF" class="lockbox hidden"></div>
-      <div id="openF">
-        <div class="f" style="margin-top:0">
-          <select id="sQism" class="sm"><option value="1">1-kitob</option><option value="2">2-kitob</option><option value="3">3-kitob</option><option value="4">4-kitob</option><option value="5">5-kitob</option></select>
-          <span class="btn up" style="flex:1">📄 PDF yuklash<input type="file" id="fPdf" accept="application/pdf,.pdf"></span>
-        </div>
-        <div class="f"><span class="btn up" style="flex:1">🎧 Audio fayl yuklash<input type="file" id="fAud" accept="audio/*,.mp3,.m4a,.ogg,.opus"></span></div>
-        <div class="f"><input id="iUrl" placeholder="yoki PDF havolasi: https://…/kitob.pdf"><button class="alt" data-save="url">Yuborish</button></div>
-        <div class="prog" id="pFil"><i></i></div>
-        <p class="note">Panel orqali 49 MB gacha. Kattaroq faylni bot chatiga to'g'ridan-to'g'ri yuboring (izohga kitob ID si).</p>
-      </div>
+      <div id="fzBook"></div>
     </div>
 
     <h2>Olib tashlash</h2>
@@ -160,9 +162,16 @@ a{color:var(--link)}
       <input id="nNom" placeholder="Nomi *">
       <div class="f"><input id="nMua" placeholder="Muallif *"><input id="nMy" class="sm" inputmode="numeric" placeholder="Vafot yili"></div>
       <div class="f"><input id="nTar" placeholder="Tarjimon (bo'lsa)"><input id="nTy" class="sm" inputmode="numeric" placeholder="Vafot yili"></div>
-      <div class="f"><button id="bNewGo" style="flex:1">Kitob qo'shish</button></div>
-      <p class="note">ID avtomatik beriladi. Muqova, sahifa va QR yasaladi, natija bot chatiga keladi. Keyin ro'yxatdan kitobni ochib, rasm, PDF yoki havolalarni qo'shasiz.</p>
+      <p class="note">ID avtomatik beriladi. Muqova, sahifa va QR yasaladi.</p>
     </div>
+    <h2>Fayllar va havolalar (ixtiyoriy)</h2>
+    <div class="card">
+      <div id="lockN" class="lockbox"></div>
+      <div id="fzNew"></div>
+    </div>
+    <div class="f"><button id="bNewGo" style="flex:1">Kitob qo'shish</button></div>
+    <div class="prog" id="pNew"><i></i></div>
+    <p class="note" id="nHolat"></p>
   </section>
 </div>
 <div class="toast" id="toast"></div>
@@ -192,8 +201,15 @@ function confirmBox(t) {
 // ---------- ma'lumot
 async function load() {
   try {
-    const r = await fetch('kitoblar.json?t=' + Date.now(), { cache: 'no-store' });
-    K = (await r.json()).kitoblar;
+    let j = null;
+    if (initData) {   // Worker orqali — Pages keshini kutmasdan eng yangi ro'yxat
+      try {
+        const r = await fetch(API + '/api', { method: 'POST', headers: { 'content-type': 'application/json', 'x-init-data': initData }, body: JSON.stringify({ amal: 'kitoblar' }) });
+        if (r.ok) j = await r.json();
+      } catch {}
+    }
+    if (!j || !j.kitoblar) j = await (await fetch('kitoblar.json?t=' + Date.now(), { cache: 'no-store' })).json();
+    K = j.kitoblar;
   } catch (e) { $('list').innerHTML = '<div class="empty">Ro\'yxatni yuklab bo\'lmadi.</div>'; return; }
   renderList();
   if (cur) { const k = K.find(x => x.id === cur.id); if (k) openBook(k, true); }
@@ -244,7 +260,7 @@ function show(v) {
 if (tg && tg.BackButton) tg.BackButton.onClick(() => show('vList'));
 $('bNew').onclick = () => show('vNew');
 
-function openBook(k, qayta) {
+var openBook = function (k, qayta) {
   cur = k;
   $('dCov').src = `../muqova/${k.id}.jpg?v=${k.v}`;
   $('dId').textContent = k.id; $('dNom').textContent = k.nomi;
@@ -256,11 +272,12 @@ function openBook(k, qayta) {
   if (!qayta) {
     $('iNom').value = k.nomi; $('iMua').value = k.muallif;
     $('iMy').value = k.my || ''; $('iTy').value = k.ty || '';
-    $('iYt').value = k.yt || ''; $('iQism').value = k.qism || ''; $('iUrl').value = '';
+    $('iYt').value = k.yt || ''; $('iQism').value = k.qism || '';
+    fzBook.tozala();
     $('cQr').checked = !k.qrsiz;
   }
-  $('lockF').classList.toggle('hidden', k.ochiq); $('openF').classList.toggle('hidden', !k.ochiq);
-  $('lockF').innerHTML = `🔒 Bu kitob jamoat mulki deb tasdiqlanmagan (${esc(k.sabab)}). PDF va audio FAYL faqat jamoat mulki kitoblariga qo'yiladi. Audio uchun YouTube havolasidan foydalaning.`
+  $('lockF').classList.toggle('hidden', k.ochiq); fzBook.ochiq(k.ochiq);
+  $('lockF').innerHTML = `🔒 Bu kitob jamoat mulki deb tasdiqlanmagan (${esc(k.sabab)}). PDF va audio FAYL faqat jamoat mulki kitoblariga qo'yiladi. Quyida faqat YouTube havolasi qo'shish mumkin.`
     + (k.huquq !== 'Himoyada' ? '<br>Agar muallif 70 yildan oldin vafot etgan bo\'lsa, yuqorida vafot yilini kiriting.' : '');
   $('iTy').classList.toggle('hidden', !k.tarjimon);
   if (!qayta) show('vBook');
@@ -297,8 +314,6 @@ function faylYubor(file, izoh, prog) {
 function kechroq() { clearTimeout(kechroq.t); kechroq.t = setTimeout(load, 100000); }
 
 $('fCov').onchange = e => { faylYubor(e.target.files[0], cur.id + ($('cQr').checked ? '' : ' qrsiz'), 'pCov'); e.target.value = ''; };
-$('fPdf').onchange = e => { const q = $('sQism').value; faylYubor(e.target.files[0], cur.id + (q !== '1' ? ' ' + q : ''), 'pFil'); e.target.value = ''; };
-$('fAud').onchange = e => { faylYubor(e.target.files[0], cur.id, 'pFil'); e.target.value = ''; };
 $('bAvto').onclick = async () => { if (await confirmBox(`${cur.id}: yuklangan rasm o'chirilib, avtomatik muqova qaytarilsinmi?`)) yubor('/muqova ' + cur.id); };
 $('bKarta').onclick = () => yubor('/kitob ' + cur.id, '✅ Kitob kartasi bot chatiga yuborildi.');
 $('bSayt').onclick = () => { const u = SAYT + 'k/' + cur.id + '/'; tg && initData ? tg.openLink(u) : window.open(u); };
@@ -319,27 +334,175 @@ document.querySelectorAll('[data-save]').forEach(b => b.onclick = () => {
     const n = $('iQism').value.trim();
     return yubor(`${id} ${links.join('\n')}${n ? ' ' + n : ''}`);
   }
-  if (t === 'url') {
-    const u = $('iUrl').value.trim(); if (!/^https?:\/\//.test(u)) return toast('Havola https:// bilan boshlanishi kerak', true);
-    const q = $('sQism').value; return yubor(`${id}${q !== '1' ? ' ' + q : ''} ${u}`);
-  }
 });
 const DEL = { pdf: 'barcha PDF fayllari', audio: 'barcha audio fayllari', youtube: 'YouTube havolalari', muqova: 'yuklangan muqova (avtomatikka qaytadi)' };
 document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
   if (await confirmBox(`${cur.id} «${cur.nomi}»: ${DEL[b.dataset.del]} saytdan olib tashlansinmi?`)) yubor(`/tozala ${cur.id} ${b.dataset.del}`);
 });
-$('bNewGo').onclick = () => {
+// ---------- fayllar to'plami: bir nechta PDF/audio fayl va havola, bitta paketda yuboriladi
+const MB49 = 49 * 1048576;
+const YT = /^https?:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//i;
+const AUD_URL = /\.(mp3|m4a|ogg|oga|opus|aac|wav)(\?.*)?$/i;
+const hajm = b => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+function FaylTo(el, prefiks) {
+  const S = { pdf: [], aud: [], ochiq: true };
+  el.className = 'fz';
+  el.innerHTML = `
+    <div class="fo"><h3>📄 PDF (har biri alohida qism: 1-kitob, 2-kitob…)</h3>
+      <div class="fl" data-l="pdf"></div>
+      <div class="f"><span class="btn up" style="flex:1">+ PDF fayllar<input type="file" multiple accept="application/pdf,.pdf" data-f="pdf"></span></div>
+      <div class="f"><input placeholder="yoki PDF havolasi: https://…/kitob.pdf" data-u="pdf"><button class="alt" data-a="pdf">Qo'shish</button></div></div>
+    <h3>🎧 Audio (har biri keyingi qism)</h3>
+    <div class="fl" data-l="aud"></div>
+    <div class="f fo"><span class="btn up" style="flex:1">+ Audio fayllar<input type="file" multiple accept="audio/*,.mp3,.m4a,.ogg,.opus" data-f="aud"></span></div>
+    <div class="f"><input placeholder="https://youtu.be/…  yoki  https://…/qism.mp3" data-u="aud"><button class="alt" data-a="aud">Qo'shish</button></div>
+    <p class="note" data-n></p>`;
+  const q = s => el.querySelector(s);
+  function draw() {
+    for (const k of ['pdf', 'aud']) {
+      q(`[data-l=${k}]`).innerHTML = S[k].map((x, i) => `<div class="fi"><em>${k === 'pdf' ? (i + 1 + (S.pdfDan || 0)) + '-kitob' : x.yt ? 'YouTube' : '🎧'}</em>
+        <span>${esc(x.f ? x.f.name : x.u)}</span><em>${x.f ? hajm(x.f.size) : 'havola'}</em><button data-x="${k}:${i}" aria-label="Olib tashlash">✕</button></div>`).join('');
+    }
+    el.querySelectorAll('.fo').forEach(x => x.classList.toggle('hidden', !S.ochiq));
+    q('[data-u=aud]').placeholder = S.ochiq ? 'https://youtu.be/…  yoki  https://…/qism.mp3' : 'https://youtu.be/…  (faqat YouTube)';
+    const n = S.pdf.length + S.aud.length;
+    q('[data-n]').textContent = n ? `${n} ta element tanlandi. Fayl 49 MB gacha (kattasini bot chatiga yuboring).` : 'Fayl 49 MB gacha (kattasini bot chatiga yuboring).';
+    el.dispatchEvent(new Event('ozgardi'));
+  }
+  el.addEventListener('change', e => {
+    const k = e.target.dataset.f; if (!k) return;
+    for (const f of e.target.files) {
+      if (f.size > MB49) { toast(`«${f.name}» ${hajm(f.size)} — panel orqali 49 MB gacha. Uni bot chatiga yuboring.`, true); continue; }
+      S[k].push({ f });
+    }
+    e.target.value = ''; draw();
+  });
+  el.addEventListener('click', e => {
+    const x = e.target.closest('[data-x]');
+    if (x) { const [k, i] = x.dataset.x.split(':'); S[k].splice(+i, 1); return draw(); }
+    const a = e.target.closest('[data-a]'); if (!a) return;
+    const k = a.dataset.a, inp = q(`[data-u=${k}]`), u = inp.value.trim();
+    if (!/^https?:\/\/\S+$/.test(u)) return toast('Havola https:// bilan boshlanishi kerak', true);
+    if (k === 'aud' && !YT.test(u) && !(S.ochiq && AUD_URL.test(u))) return toast(S.ochiq ? 'YouTube yoki .mp3/.m4a havolasi bo\'lsin' : 'Himoyadagi kitobga faqat YouTube havolasi', true);
+    if (k === 'pdf' && YT.test(u)) return toast('YouTube havolasini «Audio» bo\'limiga qo\'shing', true);
+    S[k].push({ u, yt: YT.test(u) }); inp.value = ''; draw();
+  });
+  draw();
+  return {
+    S, bosh: () => !S.pdf.length && !S.aud.length,
+    tozala() { S.pdf = []; S.aud = []; draw(); },
+    ochiq(v) { S.ochiq = v; if (!v) { S.pdf = []; S.aud = S.aud.filter(x => x.yt); } draw(); },
+    pdfDan(n) { S.pdfDan = n; draw(); },
+    // Paket elementlari: ID o'rniga `id` (yangi kitobda 'YANGI'). mavjudYt — kitobdagi eski YouTube havolalari (yangilari qo'shiladi)
+    reja(id, mavjudYt = []) {
+      const r = [], dan = S.pdfDan || 0;
+      S.pdf.forEach((x, i) => { const qs = dan + i + 1, cap = id + (qs > 1 ? ' ' + qs : '');
+        r.push(x.f ? { fayl: x.f, izoh: cap } : { text: `${cap} ${x.u}` }); });
+      S.aud.filter(x => !x.yt).forEach(x => r.push(x.f ? { fayl: x.f, izoh: id } : { text: `${id} ${x.u}` }));
+      const yt = S.aud.filter(x => x.yt).map(x => x.u);
+      if (yt.length) r.push({ text: `${id} ${[...new Set([...mavjudYt, ...yt])].join('\n')}` });
+      return r;
+    },
+  };
+}
+
+async function paketYubor(reja, prog, holat) {
+  if (!initData) { toast('Panelni Telegram bot ichidan oching.', true); return false; }
+  const fayllar = reja.filter(x => x.fayl), jami = fayllar.reduce((s, x) => s + x.fayl.size, 0) || 1;
+  const p = $(prog), bar = p.firstElementChild; let tayyor = 0;
+  if (fayllar.length) { p.style.display = 'block'; bar.style.width = '0'; }
+  const paket = [];
+  try {
+    for (const x of reja) {
+      if (!x.fayl) { paket.push({ text: x.text }); continue; }
+      holat && (holat.textContent = `Yuklanmoqda: ${x.fayl.name}…`);
+      const j = await new Promise((ok, no) => {
+        const fd = new FormData(); fd.append('initData', initData); fd.append('izoh', x.izoh); fd.append('faqat', '1'); fd.append('file', x.fayl, x.fayl.name);
+        const r = new XMLHttpRequest();
+        r.upload.onprogress = e => { if (e.lengthComputable) bar.style.width = ((tayyor + e.loaded) / jami * 100) + '%'; };
+        r.onload = () => { let j = {}; try { j = JSON.parse(r.responseText); } catch {} j.ok ? ok(j) : no(new Error(`«${x.fayl.name}»: ` + (j.xato || 'HTTP ' + r.status))); };
+        r.onerror = () => no(new Error(`«${x.fayl.name}»: tarmoq xatosi`));
+        r.open('POST', API + '/api/fayl'); r.send(fd);
+      });
+      tayyor += x.fayl.size; bar.style.width = (tayyor / jami * 100) + '%';
+      paket.push(j.xabar);
+    }
+    holat && (holat.textContent = 'Botga uzatilmoqda…');
+    const r = await fetch(API + '/api', { method: 'POST', headers: { 'content-type': 'application/json', 'x-init-data': initData }, body: JSON.stringify({ paket }) });
+    const j = await r.json(); if (!j.ok) throw new Error(j.xato || r.status);
+    haptic('success'); holat && (holat.textContent = '');
+    return true;
+  } catch (e) {
+    haptic('error'); toast('❌ ' + e.message + '. Hech narsa yuborilmadi, qayta urinib ko\'ring.', true);
+    holat && (holat.textContent = ''); return false;
+  } finally { p.style.display = 'none'; }
+}
+
+// kitob sahifasidagi fayllar
+const fzBook = FaylTo($('fzBook'));
+const bBookGo = document.createElement('button'); bBookGo.textContent = 'Saytga yuborish'; bBookGo.style.cssText = 'width:100%;margin-top:10px';
+const pBook = document.createElement('div'); pBook.className = 'prog'; pBook.id = 'pBook'; pBook.innerHTML = '<i></i>';
+$('fzBook').after(bBookGo, pBook);
+$('fzBook').addEventListener('ozgardi', () => { bBookGo.disabled = fzBook.bosh(); });
+bBookGo.onclick = async () => {
+  const eski = (cur.yt || '').split(/\s+/).filter(x => YT.test(x));
+  bBookGo.disabled = true;
+  if (await paketYubor(fzBook.reja(cur.id, eski), 'pBook')) { toast('✅ Yuborildi. Natija 1–2 daqiqada bot chatiga keladi.'); fzBook.tozala(); kechroq(); }
+  else bBookGo.disabled = false;
+};
+const _open = openBook;
+openBook = function (k, qayta) { _open(k, qayta); fzBook.pdfDan(k.pdf || 0); };
+
+// yangi kitob
+const fzNew = FaylTo($('fzNew'));
+function yangiOchiqmi() {
+  const y = new Date().getFullYear(), my = +$('nMy').value.trim(), t = $('nTar').value.trim(), ty = +$('nTy').value.trim();
+  if (!my) return [false, 'muallif vafot yili yozilmagan'];
+  if (my + 70 >= y) return [false, `muallif ${my} yilda vafot etgan`];
+  if (t && !ty) return [false, 'tarjimon vafot yili yozilmagan'];
+  if (t && ty + 70 >= y) return [false, `tarjimon ${ty} yilda vafot etgan`];
+  return [true, ''];
+}
+function yangiHuquq() {
+  const [ok, sb] = yangiOchiqmi();
+  fzNew.ochiq(ok);
+  $('lockN').classList.toggle('hidden', ok);
+  $('lockN').textContent = `🔒 PDF va audio fayl faqat jamoat mulki kitobiga qo'shiladi (${sb}). Vafot yili 70 yildan oldin bo'lsa, yuqorida kiriting. Hozircha faqat YouTube havolasi.`;
+}
+['nMy', 'nTar', 'nTy'].forEach(x => $(x).addEventListener('input', yangiHuquq));
+yangiHuquq();
+
+$('bNewGo').onclick = async () => {
   const n = $('nNom').value.trim(), m = $('nMua').value.trim(), my = $('nMy').value.trim(), t = $('nTar').value.trim(), ty = $('nTy').value.trim();
   if (!n || !m) return toast('Nomi va muallif majburiy', true);
   if ((my && !/^\d{3,4}$/.test(my)) || (ty && !/^\d{3,4}$/.test(ty))) return toast('Vafot yili 4 xonali son bo\'lsin', true);
   if (/\|/.test(n + m + t)) return toast('«|» belgisi ishlatmang', true);
+  if (/YANGI/.test(n + m + t)) return toast('Nomda katta harfli «YANGI» so\'zi bo\'lmasin', true);
   const q = [n, m, my, t, ty]; while (q.length > 2 && !q[q.length - 1]) q.pop();
-  yubor('/yangi ' + q.join(' | '), '✅ Yangi kitob yuborildi. ID va muqova 1–2 daqiqada bot chatiga keladi.');
+  const reja = [{ text: '/yangi ' + q.join(' | ') }, ...fzNew.reja('YANGI')];
+  $('bNewGo').disabled = true;
+  const ok = await paketYubor(reja, 'pNew', $('nHolat'));
+  $('bNewGo').disabled = false;
+  if (!ok) return;
+  toast(`✅ Yangi kitob${reja.length > 1 ? ` va ${reja.length - 1} ta fayl/havola` : ''} yuborildi. ID va natija 1–2 daqiqada bot chatiga keladi.`);
   ['nNom', 'nMua', 'nMy', 'nTar', 'nTy'].forEach(x => $(x).value = '');
+  fzNew.tozala(); yangiHuquq(); kechroq();
   show('vList');
 };
 
-renderChips(); load();
+// filtr panelini aylantirish: tugmalar, sichqon g'ildiragi, sudrash
+const CH = $('chips');
+$('chL').onclick = () => CH.scrollBy({ left: -200 });
+$('chR').onclick = () => CH.scrollBy({ left: 200 });
+CH.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { CH.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+let sud = null;
+CH.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') sud = { x: e.clientX, l: CH.scrollLeft, m: false }; });
+window.addEventListener('pointermove', e => { if (sud) { const d = e.clientX - sud.x; if (Math.abs(d) > 4) sud.m = true; CH.scrollLeft = sud.l - d; } });
+window.addEventListener('pointerup', () => { if (sud && sud.m) CH.addEventListener('click', ev => ev.stopPropagation(), { capture: true, once: true }); sud = null; });
+function strelka() { $('chL').disabled = CH.scrollLeft < 4; $('chR').disabled = CH.scrollLeft + CH.clientWidth > CH.scrollWidth - 4; }
+CH.addEventListener('scroll', strelka); window.addEventListener('resize', strelka);
+
+renderChips(); strelka(); load();
 </script>
 </body>
 </html>

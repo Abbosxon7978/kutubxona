@@ -138,6 +138,35 @@ export async function api(req, env, path) {
   const uid = user.id;
   const from = { id: uid, is_bot: false, first_name: user.first_name || 'admin' };
 
+  if (path === '/api' && body.amal === 'kitoblar') {
+    // Pages keshisiz, eng yangi ro'yxat (bot push qilgan zahoti)
+    const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/contents/admin/kitoblar.json?ref=main`, {
+      headers: { authorization: `Bearer ${env.GH_TOKEN}`, accept: 'application/vnd.github.raw', 'user-agent': 'kutubxona-bot' } });
+    if (!r.ok) return json({ ok: false, xato: `GitHub HTTP ${r.status}` }, 502);
+    return new Response(await r.text(), { headers: cors({ 'content-type': 'application/json' }) });
+  }
+
+  if (path === '/api' && Array.isArray(body.paket)) {
+    // Bir nechta amal (yangi kitob + PDF/audio fayllar + havolalar) — bitta GitHub ishga tushishi, bitta commit
+    const paket = body.paket.slice(0, 20).map(x => {
+      const it = { message_id: Number(x.message_id) || 0 };
+      if (typeof x.text === 'string') it.text = x.text.slice(0, 3000);
+      if (typeof x.caption === 'string') it.caption = x.caption.slice(0, 200);
+      const d = x.document;
+      if (d && typeof d.file_id === 'string') it.document = { file_id: d.file_id, file_name: String(d.file_name || 'fayl'),
+        mime_type: String(d.mime_type || ''), file_size: Number(d.file_size) || 0 };
+      return it;
+    }).filter(it => it.text || it.document);
+    if (!paket.length) return json({ ok: false, xato: "Paket bo'sh" }, 400);
+    const r = await tg(env, 'sendMessage', { chat_id: uid, text: `📱 Paket: ${paket.length} ta amal\n` +
+      paket.map((it, i) => `${i + 1}. ${it.text || (it.document.file_name + ' · ' + (it.caption || ''))}`).join('\n').slice(0, 3500),
+      disable_web_page_preview: true });
+    const mid = r.ok ? r.result.message_id : 0;
+    const st = await dispatch(env, { message: { message_id: mid, date: Math.floor(Date.now() / 1000),
+      chat: { id: uid, type: 'private' }, from, text: '📦', paket } });
+    return st === 204 ? json({ ok: true }) : json({ ok: false, xato: `GitHub'ga uzatib bo'lmadi (HTTP ${st})` }, 502);
+  }
+
   if (path === '/api') {
     const matn = String(body.matn || '').trim().slice(0, 3000);
     if (!matn) return json({ ok: false, xato: "Buyruq bo'sh" }, 400);
@@ -162,6 +191,11 @@ export async function api(req, env, path) {
     const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendDocument`, { method: 'POST', body: fd })
       .then(x => x.json()).catch(e => ({ ok: false, description: String(e) }));
     if (!r.ok) return json({ ok: false, xato: 'Telegram faylni qabul qilmadi: ' + (r.description || '') }, 502);
+    if (form.get('faqat')) {   // paket uchun: faqat Telegram'ga yuklaydi, ishlov keyin bitta paketda
+      const res = r.result, d = res.document || res.audio || {};
+      return json({ ok: true, xabar: { message_id: res.message_id, caption: izoh, document: { file_id: d.file_id,
+        file_name: d.file_name || f.name, mime_type: d.mime_type || f.type, file_size: d.file_size || f.size } } });
+    }
     const msg = { ...r.result, from, caption: izoh };
     const st = await dispatch(env, { message: msg });
     return st === 204 ? json({ ok: true }) : json({ ok: false, xato: `GitHub'ga uzatib bo'lmadi (HTTP ${st})` }, 502);

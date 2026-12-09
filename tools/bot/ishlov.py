@@ -399,7 +399,7 @@ def audio_bolakla(fayl, ext):
     dur = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', fayl],
                                capture_output=True, text=True, check=True).stdout.strip())
     soni = int(G.mb(fayl) // (GH_FAYL_MB * 0.85)) + 1
-    out = os.path.join(os.path.dirname(fayl), 'bolak')
+    out = fayl + '_bolak'
     os.makedirs(out, exist_ok=True)
     subprocess.run(['ffmpeg', '-v', 'error', '-i', fayl, '-map', '0:a', '-c', 'copy', '-f', 'segment',
                     '-segment_time', str(int(dur / soni) + 1), os.path.join(out, f'%03d{ext}')], check=True)
@@ -453,15 +453,16 @@ def tayyor_youtube(id_, text):
     return bajar, f'{id_}: YouTube audio (Telegram bot)'
 
 
-def yukla_url(url, dst):
+def yukla_url(url, dst, max_mb=None):
+    max_mb = max_mb or G.GITHUB_MAX_MB
     with requests.get(url, stream=True, timeout=600, headers={'User-Agent': 'kutubxona-bot/1.0'}) as r:
         r.raise_for_status()
         n = 0
         with open(dst, 'wb') as f:
             for ch in r.iter_content(1 << 20):
                 n += len(ch)
-                if n > G.GITHUB_MAX_MB * 1048576:
-                    raise Xato(f'Havoladagi fayl {G.GITHUB_MAX_MB} MB dan katta.')
+                if n > max_mb * 1048576:
+                    raise Xato(f'Havoladagi fayl {max_mb} MB dan katta.')
                 f.write(ch)
     return dst
 
@@ -522,7 +523,7 @@ def tayyor_yangi(arg):
         chromium()
         log = qur([id_], muqova_saqla=False)
         ok, sabab = G.ochiqmi(d)
-        return dict(matn=f'✅ Yangi kitob: <b>{id_}</b> «{E(nomi)}» — {E(muallif)}\nHuquq: {d["Huquq"]}'
+        return dict(id=id_, matn=f'✅ Yangi kitob: <b>{id_}</b> «{E(nomi)}» — {E(muallif)}\nHuquq: {d["Huquq"]}'
                          + (' (PDF va audio fayl qabul qilinadi)' if ok else f' ({E(sabab)}). Vafot yili ma\'lum bo\'lsa: /yil {id_} 1938')
                          + f'\n{sahifa(id_)}\n\nEndi shu ID bilan muqova rasmi, PDF yoki havolalarni yuboring (izohga «{id_}» yozing).',
                     rasmlar=[(os.path.join(REPO, 'muqova', f'{id_}.jpg'), f'{id_} · muqova')],
@@ -613,12 +614,61 @@ def tahlil(msg, tg, tmp):
         if any(re.search(r'(youtube\.com|youtu\.be)/', u) for u in urls):
             return tayyor_youtube(id_, text)
         u = urls[0].rstrip(').,;')
+        aext = os.path.splitext(re.sub(r'[?#].*', '', u).lower())[1]
+        if aext in AUDIO_EXT:                       # to'g'ridan-to'g'ri audio havola (mp3/m4a/...)
+            dst = yukla_url(u, os.path.join(tmp, 'havola' + aext), max_mb=MTPROTO_MAX_MB)
+            return tayyor_audio_fayl(id_, dst, os.path.basename(dst))
         dst = yukla_url(u, os.path.join(tmp, 'havola.pdf'))
         m = re.search(r'(?<![A-Za-z0-9_])[Kk][ -]?\d{1,3}\s+(\d)(?!\d)', URL.sub(' ', text))
         return tayyor_pdf(id_, dst, int(m.group(1)) if m else 1, u)
     if id_:
         return amal_karta(id_, tg, chat)
     return tg.xabar(chat, 'Tushunmadim. Buyruqlar ro\'yxati: /yordam')
+
+
+# ================================================================ paket (mini app: bir yo'la bir nechta amal)
+PAKET_MAX = 20
+
+
+def tayyor_paket(msg, tg, tmp):
+    """msg['paket'] — amallar ro'yxati: {'text': ...} yoki {'caption': ..., 'document'|'audio': ..., 'message_id': ...}.
+    Matndagi YANGI so'zi paketdagi /yangi yaratgan kitob ID siga almashtiriladi. Hammasi bitta commit bo'ladi."""
+    paket = [x for x in (msg.get('paket') or []) if isinstance(x, dict)][:PAKET_MAX]
+    if not paket:
+        raise Xato('Paket bo\'sh.')
+    asos = {k: msg[k] for k in ('chat', 'from', 'date') if k in msg}
+
+    def bajar():
+        natija, yangi = [], None
+        for i, it in enumerate(paket):
+            m = dict(asos, message_id=it.get('message_id') or msg.get('message_id'))
+            for k in ('text', 'caption', 'document', 'audio', 'voice', 'photo'):
+                if k in it:
+                    m[k] = it[k]
+            for k in ('text', 'caption'):
+                if k in m and 'YANGI' in m[k]:
+                    if not yangi:
+                        natija.append(dict(matn=f'⚠️ {i + 1}-amal o\'tkazib yuborildi: yangi kitob yaratilmadi.'))
+                        m = None; break
+                    m[k] = m[k].replace('YANGI', yangi)
+            if m is None:
+                continue
+            sub = os.path.join(tmp, f'p{i:02d}')
+            os.makedirs(sub, exist_ok=True)
+            try:
+                r = tahlil(m, tg, sub)
+                if not r:
+                    continue
+                nat = r[0]()
+                if nat.get('id'):
+                    yangi = nat['id']
+                natija.append(nat)
+            except Xato as e:
+                natija.append(dict(matn=f'⚠️ {i + 1}-amal: {e}'))
+        return dict(matn='\n\n'.join(n['matn'] for n in natija) or 'Hech narsa o\'zgarmadi.',
+                    rasmlar=[x for n in natija for x in n.get('rasmlar', [])],
+                    hujjatlar=[x for n in natija for x in n.get('hujjatlar', [])])
+    return bajar, f'Mini app: {len(paket)} ta amal (Telegram bot)'
 
 
 # ================================================================ mini app ma'lumoti
@@ -709,7 +759,7 @@ def ishla(update, tg, push=True):
         return
     with tempfile.TemporaryDirectory() as tmp:
         try:
-            r = tahlil(msg, tg, tmp)
+            r = tayyor_paket(msg, tg, tmp) if msg.get('paket') else tahlil(msg, tg, tmp)
             if not r:
                 return
             bajar, commit = r

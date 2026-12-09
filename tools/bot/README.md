@@ -31,6 +31,10 @@ Botda chap pastdagi «Kutubxona» menyu tugmasi yoki `/app` buyrug'i panelni och
   GitHub'ga uzatadi. Panel orqali 49 MB gacha (Bot API yuklash chegarasi), kattasini chatga to'g'ridan-to'g'ri yuboring.
 - Har so'rovdagi Telegram `initData` imzosi BOT_TOKEN bilan HMAC orqali tekshiriladi (24 soatdan eski bo'lmasin),
   foydalanuvchi ADMIN_IDS da bo'lishi shart. Sahifa ochiq bo'lsa ham, Telegram'siz hech narsani o'zgartirib bo'lmaydi.
+- Bir nechta fayl/havola (yangi kitob formasida ham) **paket** bo'lib ketadi: fayllar `POST /api/fayl` (`faqat=1`) bilan
+  Telegram'ga yuklanadi, so'ng `POST /api {paket:[...]}` bitta GitHub ishga tushishi va bitta commit beradi.
+  Paketdagi `YANGI` so'zi o'sha paketdagi `/yangi` yaratgan ID ga almashadi. Huquq qorovuli har bir element uchun ishlaydi.
+- To'g'ridan-to'g'ri audio havola (`K040 https://…/qism.mp3`) ham qabul qilinadi (faqat jamoat mulki).
 - Menyu tugmasini Worker o'zi o'rnatadi: admin `/start` yoki `/app` yozganda, faqat o'sha admin chatiga (`setChatMenuButton`).
 
 ## Buyruqlar

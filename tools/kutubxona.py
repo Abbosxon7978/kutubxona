@@ -445,6 +445,7 @@ def cmd_qur(a):
             elif not (getattr(a, 'muqova_saqla', False) and os.path.isfile(os.path.join(REPO, 'muqova', f'{id_}.jpg'))):
                 covers.append((id_, muqova.svg(id_, nomi, s(d['Muallif']))))
             setcell(ws, hdr, d['_row'], 'Holat', 'Saytda')
+            d['Holat'] = 'Saytda'   # yuklash/ ro'yxati shu dict'dan o'qiydi
             setcell(ws, hdr, d['_row'], 'Sahifa turi', turi)
             setcell(ws, hdr, d['_row'], 'PDF qismlar', len(parts) or None)
             setcell(ws, hdr, d['_row'], 'Kitob sahifasi (QR)', SAYT + f'k/{id_}/')
