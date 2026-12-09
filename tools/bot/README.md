@@ -34,7 +34,7 @@ Botda chap pastdagi «Kutubxona» menyu tugmasi yoki `/app` buyrug'i panelni och
 - Bir nechta fayl/havola (yangi kitob formasida ham) **paket** bo'lib ketadi: fayllar `POST /api/fayl` (`faqat=1`) bilan
   Telegram'ga yuklanadi, so'ng `POST /api {paket:[...]}` bitta GitHub ishga tushishi va bitta commit beradi.
   Paketdagi `YANGI` so'zi o'sha paketdagi `/yangi` yaratgan ID ga almashadi. Huquq qorovuli har bir element uchun ishlaydi.
-- To'g'ridan-to'g'ri audio havola (`K040 https://…/qism.mp3`) ham qabul qilinadi (faqat jamoat mulki).
+- To'g'ridan-to'g'ri audio havola (`K040 https://…/qism.mp3`) ham qabul qilinadi.
 - Menyu tugmasini Worker o'zi o'rnatadi: admin `/start` yoki `/app` yozganda, faqat o'sha admin chatiga (`setChatMenuButton`).
 
 ## Buyruqlar
@@ -56,7 +56,7 @@ Botda chap pastdagi «Kutubxona» menyu tugmasi yoki `/app` buyrug'i panelni och
 
 ## Qoidalar (bot o'zi tekshiradi)
 
-- PDF va audio **fayl** faqat jamoat mulki kitoblariga (katalogda Huquq = Jamoat mulki, muallif va tarjimon vafot etganiga 70 yildan oshgan). Himoyadagi kitobga faqat YouTube havolasi.
+- PDF va audio **fayl** har qanday kitobga qabul qilinadi (70 yillik huquq tekshiruvi 2026-12-09 da olib tashlangan).
 - K001–K038 kabi saytida PDF bor, lekin huquqi tasdiqlanmagan kitoblarda bot sahifani qayta yasamaydi (aks holda PDF yo'qoladi). Muqova va nomni o'zgartirish ishlaydi.
 - Fayl 2 GB gacha. 20 MB gacha Bot API bilan, kattasi MTProto (Telethon, bot tokeni bilan) orqali olinadi — buning uchun `TG_API_ID` va `TG_API_HASH` secrets kerak.
 - GitHub bitta faylni 100 MB gacha qabul qiladi: 95 MB dan katta audio ffmpeg bilan (qayta kodlamasdan) bo'laklarga bo'linadi; 95 MB dan katta PDF qabul qilinmaydi.

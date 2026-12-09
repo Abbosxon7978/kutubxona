@@ -223,7 +223,7 @@ async function load() {
 
 const FILTR = [
   ['all', 'Hammasi', () => true],
-  ['ochiq', '✅ Jamoat mulki', k => k.ochiq],
+  ['ochiq', '✅ Jamoat mulki', k => k.huquq === 'Jamoat mulki'],
   ['lock', '🔒 Himoyada', k => !k.ochiq],
   ['nopdf', 'PDF siz (ochiq)', k => k.ochiq && !k.pdf],
   ['noaudio', 'Audiosiz', k => !k.yt && !k.audio],
@@ -272,7 +272,7 @@ var openBook = function (k, qayta) {
   $('dId').textContent = k.id; $('dNom').textContent = k.nomi;
   $('dMua').textContent = k.muallif + (k.tarjimon ? ' · tarjima: ' + k.tarjimon : '');
   const yt = k.yt_tur === 'list' ? 'pleylist' + (k.qism ? `, ${k.qism} qism` : '') : k.yt_tur ? k.yt_tur + ' ta video' : "yo'q";
-  $('dSt').innerHTML = `<div>${k.ochiq ? '✅ Jamoat mulki' : '🔒 ' + esc(k.huquq || 'Huquq yozilmagan')}</div>
+  $('dSt').innerHTML = `<div>${esc(k.huquq || 'Huquq yozilmagan')}</div>
     <div>PDF: ${k.pdf || "yo'q"} · YouTube: ${yt} · audio: ${k.audio || "yo'q"}</div>
     <div>Muqova: ${k.maxsus ? 'yuklangan rasm' + (k.qrsiz ? ' (QR siz)' : '') : 'avtomatik'}</div>`;
   if (!qayta) {
@@ -453,8 +453,8 @@ openBook = function (k, qayta) { _open(k, qayta); fzBook.pdfDan(k.pdf || 0); };
 // yangi kitob
 const fzNew = FaylTo($('fzNew'));
 function yangiHuquq() {
-  fzNew.ochiq(false);
-  $('lockN').textContent = `🔒 PDF va audio fayl faqat jamoat mulki kitobiga qo'shiladi. Yangi kitob «Tekshirilsin» holatida yaratiladi, hozircha faqat YouTube havolasi.`;
+  fzNew.ochiq(true);
+  $('lockN').classList.add('hidden');
 }
 yangiHuquq();
 

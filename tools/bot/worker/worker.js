@@ -33,7 +33,7 @@ const HELP = `<b>Elektron kutubxona · admin bot</b>
 
 <b>Yangi kitob:</b> /yangi Nomi | Muallif | Tarjimon (tarjimon ixtiyoriy)
 
-PDF va audio FAYL faqat jamoat mulki kitoblariga qabul qilinadi. Himoyadagi kitobga faqat YouTube havolasi.
+PDF va audio FAYL har qanday kitobga qabul qilinadi.
 Fayl 2 GB gacha (katta audio saytga bo'laklab qo'yiladi). Har o'zgarishdan keyin sayt 1–2 daqiqada yangilanadi.
 /id — Telegram ID ingiz`;
 

@@ -9,9 +9,8 @@ Buyruqlar:
   python tools/kutubxona.py yuklash          o'quvchilar uchun PDF yuklab olish sahifasini (yuklash/) qayta yasaydi
   python tools/kutubxona.py katalog-tikla    saytdagi mavjud sahifalardan katalogni qayta tuzadi (bir martalik)
 
-Asosiy qoida (loyiha qarori, 2026-12-07): mualliflik huquqi ostidagi kitobning PDF yoki audio FAYLI saytga
-qo'yilmaydi. PDF faqat "Huquq" = "Jamoat mulki" va muallif (hamda tarjimon, agar bo'lsa) vafot etganiga
-70 yildan oshgan bo'lsa ko'chiriladi (O'RQ-42, 35-modda). Audio faqat YouTube havolasi (embed) bo'ladi.
+Huquq tekshiruvi (2026-12-09 dan): o'chirilgan. PDF va audio fayl har qanday kitobga qo'yiladi;
+"Huquq" ustuni faqat ma'lumot uchun saqlanadi.
 """
 import argparse, datetime, glob, html, io, json, os, re, shutil, sys, unicodedata, urllib.parse, urllib.request
 
@@ -78,21 +77,7 @@ def setcell(ws, hdr, row, col, val):
 
 
 def ochiqmi(d, bugun=None):
-    """(ruxsat, sabab). Jamoat mulki: vafotdan keyin 70 yil o'tgan (yil + 70 < joriy yil)."""
-    y = (bugun or datetime.date.today()).year
-    if s(d['Huquq']) != 'Jamoat mulki':
-        return False, f"Huquq = \"{s(d['Huquq']) or 'bo‘sh'}\""
-    my = yil(d['Muallif vafot yili'])
-    if my is None:
-        return False, "muallif vafot yili yozilmagan"
-    if my + 70 >= y:
-        return False, f"muallif {my} yilda vafot etgan, {my + 71}-yilgacha himoyada"
-    if s(d['Tarjimon']):
-        ty = yil(d['Tarjimon vafot yili'])
-        if ty is None:
-            return False, "tarjimon bor, lekin uning vafot yili yozilmagan"
-        if ty + 70 >= y:
-            return False, f"tarjimon {ty} yilda vafot etgan, tarjima {ty + 71}-yilgacha himoyada"
+    """(ruxsat, sabab). 70 yillik huquq tekshiruvi olib tashlangan: har doim ruxsat."""
     return True, ''
 
 
@@ -151,7 +136,7 @@ def audio_fayl_html(id_, files, sarlavha=True):
         rel = os.path.relpath(f, REPO).replace(os.sep, '/')
         h += (f'<div class="tl">{i}-qism</div><audio controls preload="none" style="width:100%;margin:0 0 10px" '
               f'src="../../{E(rel)}"></audio>')
-    return h + '<p class="note">Yozuv jamoat mulkidagi asar asosida.</p>\n'
+    return h
 
 
 # ---------------------------------------------------------------- PDF
@@ -212,7 +197,6 @@ def page_html(d, parts, audio, ruxsat_sabab, afayllar=()):
             nm = f'{t} ({i}-kitob)' if len(parts) > 1 else t
             h += (f'<a class="btn" href="../../oqish/?k={id_}&q={i}">📄 {k + "ni" if k else "Kitobni"} o\'qish</a>\n'
                   f'<a class="btn alt" href="../../pdf/{id_}-{i}.pdf" download="{E(nm)}.pdf">⬇️ {k + " " if k else ""}PDFni yuklab olish <span>{f"{size:.1f} MB" if size >= 1 else f"{max(1, round(size * 1024))} KB"}</span></a>')
-        h += '\n<p class="note">Matn jamoat mulki (muallif vafot etganiga 70 yildan oshgan).</p>\n'
     if audio:
         h += audio_html(audio, yil(d['Audio qismlar soni']), s(d['Audio manba nomi']))
         if not parts:
@@ -318,7 +302,7 @@ def build_yuklash(rows):
          '<title>PDF yuklab olish — Elektron kutubxona</title><link rel="stylesheet" href="../style.css?v=3">' + YUKLASH_CSS +
          '</head><body><div class="wrap">\n<header><a href="../">📚 Elektron kutubxona</a></header>\n'
          "<h1>⬇️ O'quvchilar uchun: PDF yuklab olish</h1>\n"
-         f'<p class="au">{len(items)} ta kitob. Bu yerda faqat jamoat mulkidagi asarlar — ularni bemalol yuklab olib, '
+         f'<p class="au">{len(items)} ta kitob. Ularni yuklab olib, '
          "telefonda yoki kompyuterda o'qishingiz mumkin.</p>\n"
          '<input id="q" type="search" placeholder="Kitob yoki muallif nomini yozing…" aria-label="Qidirish">\n<div id="g">\n')
     for d, files in items:
@@ -329,9 +313,7 @@ def build_yuklash(rows):
             h += (f'<div class="dl" data-s="{E(norm(nm + " " + au))}"><a href="../k/{id_}/"><img src="../muqova/{id_}.jpg" alt="" loading="lazy"></a>'
                   f'<div class="t"><b>{E(nm)}</b><small>{E(au)}</small></div>'
                   f'<a class="btn" href="../pdf/{id_}-{i}.pdf" download="{E(nm)}.pdf">⬇️<span class="w">Yuklab olish</span><span>{hajm(f)}</span></a></div>\n')
-    h += ('</div>\n<p class="note">Ro\'yxatdagi asarlarning muallifi (tarjima bo\'lsa, tarjimoni ham) vafot etganiga 70 yildan oshgan, '
-          "shuning uchun ular jamoat mulki (O'RQ-42, 35-modda). Mualliflik huquqi ostidagi kitoblar bu ro'yxatga kiritilmaydi — "
-          "ularni depo kutubxonasidan so'rang yoki bosh sahifadagi kitob sahifasida audio variantini tinglang.</p>\n"
+    h += ('</div>\n'
           '<script>const q=document.getElementById("q");q.oninput=()=>{const v=q.value.toLowerCase().trim();'
           'document.querySelectorAll(".dl").forEach(t=>t.style.display=t.dataset.s.includes(v)?"":"none")}</script>\n' + FOOT)
     return h, items

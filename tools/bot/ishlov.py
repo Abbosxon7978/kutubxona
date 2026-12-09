@@ -532,7 +532,7 @@ YORDAM = """<b>Elektron kutubxona · admin bot</b>
 /yangi Nomi | Muallif  (tarjima bo'lsa: <code>/yangi Nomi | Muallif | Tarjimon</code>)
 
 <b>Qoidalar</b>
-• PDF va audio FAYL faqat jamoat mulki kitoblariga qabul qilinadi (muallif va tarjimon vafot etganiga 70 yildan oshgan). Himoyadagi kitobga faqat YouTube havolasi.
+• PDF va audio FAYL har qanday kitobga qabul qilinadi.
 • Fayl hajmi 2 GB gacha. 95 MB dan katta audio saytga bo'laklab qo'yiladi; 95 MB dan katta PDF qabul qilinmaydi (GitHub chegarasi).
 • Har o'zgarishdan keyin sayt 1–2 daqiqada yangilanadi."""
 
