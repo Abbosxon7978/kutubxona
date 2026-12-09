@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Cache-Control" content="no-cache">
 <title>Kutubxona boshqaruvi</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
@@ -82,6 +83,8 @@ label.ck input{width:20px;height:20px;accent-color:var(--acc)}
 .fi em{font-style:normal;color:var(--mute);font-size:12px;flex:none}
 .fi button{padding:2px 9px;background:transparent;color:var(--danger);font-size:16px}
 .fi.ok{opacity:.55}
+.qulf{opacity:.4;pointer-events:none}
+.qulf .up input{display:none}
 a{color:var(--link)}
 </style>
 </head>
@@ -175,6 +178,11 @@ a{color:var(--link)}
 <div class="toast" id="toast"></div>
 
 <script>
+const VER = '3';   // admin/ver.txt bilan bir xil bo'lsin: Telegram eski sahifani keshdan ochsa, yangisiga o'tadi
+fetch('ver.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : VER).then(v => {
+  v = v.trim();
+  if (v && v !== VER && !location.search.includes('v=' + v)) location.replace(location.pathname + '?v=' + v + location.hash);
+}).catch(() => {});
 const API = 'https://kutubxona-bot.abbos7978.workers.dev';
 const SAYT = 'https://abbosxon7978.github.io/kutubxona/';
 const tg = window.Telegram && Telegram.WebApp;
@@ -352,7 +360,7 @@ function FaylTo(el, prefiks) {
       q(`[data-l=${k}]`).innerHTML = S[k].map((x, i) => `<div class="fi"><em>${k === 'pdf' ? (i + 1 + (S.pdfDan || 0)) + '-kitob' : x.yt ? 'YouTube' : '🎧'}</em>
         <span>${esc(x.f ? x.f.name : x.u)}</span><em>${x.f ? hajm(x.f.size) : 'havola'}</em><button data-x="${k}:${i}" aria-label="Olib tashlash">✕</button></div>`).join('');
     }
-    el.querySelectorAll('.fo').forEach(x => x.classList.toggle('hidden', !S.ochiq));
+    el.querySelectorAll('.fo').forEach(x => { x.classList.toggle('qulf', !S.ochiq); x.querySelectorAll('input,button').forEach(i => i.disabled = !S.ochiq); });
     q('[data-u=aud]').placeholder = S.ochiq ? 'https://youtu.be/…  yoki  https://…/qism.mp3' : 'https://youtu.be/…  (faqat YouTube)';
     const n = S.pdf.length + S.aud.length;
     q('[data-n]').textContent = n ? `${n} ta element tanlandi. Fayl 49 MB gacha (kattasini bot chatiga yuboring).` : 'Fayl 49 MB gacha (kattasini bot chatiga yuboring).';
