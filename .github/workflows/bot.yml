@@ -1,0 +1,45 @@
+name: Telegram admin bot
+
+on:
+  repository_dispatch:
+    types: [telegram]
+
+permissions:
+  contents: write
+  pages: write
+
+jobs:
+  ishlov:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: tools/requirements.txt
+      - name: Kutubxonalar
+        run: pip install -r tools/requirements.txt requests
+      - name: Chromium keshi (avtomatik muqova uchun)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ hashFiles('tools/requirements.txt') }}
+      - name: Xabarni bajarish
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          ADMIN_IDS: ${{ secrets.ADMIN_IDS }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python tools/bot/ishlov.py
+      - name: Xato haqida xabar
+        if: failure()
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHAT: ${{ github.event.client_payload.update.message.chat.id }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "$CHAT" ] && curl -s -o /dev/null "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${CHAT}" --data-urlencode "text=❌ Bot ishida xato. Log: ${RUN}" || true

@@ -169,6 +169,49 @@ def qr_png(id_, path):
     q.make_image(fill_color='black', back_color='white').save(path)
 
 
+MAXSUS = os.path.join(HERE, 'muqova-maxsus')   # admin yuborgan muqova rasmlari (asl nusxa, Telegram bot)
+
+
+def maxsus_manba(id_):
+    p = os.path.join(MAXSUS, f'{id_}.jpg')
+    return p if os.path.isfile(p) else None
+
+
+def maxsus_qrsiz(id_):
+    return os.path.isfile(os.path.join(MAXSUS, f'{id_}.qrsiz'))
+
+
+def maxsus(id_, src, qr=True, out_dir=None):
+    """Tayyor rasmdan muqova: 2:3 ga markazdan kesiladi, QR o'ng pastki burchakka (svg() bilan bir xil joy) qo'yiladi.
+    Natija: muqova/<ID>.jpg (sayt, 600x900) va chiqish/muqova/<ID>.png (chop uchun, 1600x2400)."""
+    from PIL import Image, ImageDraw, ImageOps
+    im = ImageOps.exif_transpose(Image.open(src)).convert('RGB')
+    w, h = im.size
+    if w / h > W / H:
+        nw = round(h * W / H); im = im.crop(((w - nw) // 2, 0, (w - nw) // 2 + nw, h))
+    else:
+        nh = round(w * H / W); im = im.crop((0, (h - nh) // 2, w, (h - nh) // 2 + nh))
+    im = im.resize((W, H), Image.LANCZOS)
+    if qr:
+        qs = 290; pd = 34; qx = W - 205 - pd - qs; qy = H - 205 - pd - qs
+        dr = ImageDraw.Draw(im)
+        dr.rounded_rectangle((qx - pd, qy - pd, qx + qs + pd, qy + qs + pd), radius=18, fill='white', outline='#d8b46a', width=5)
+        q = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=0)
+        q.add_data(BASE.format(id_)); q.make(fit=True)
+        m = q.get_matrix(); n = len(m); c = qs / n
+        for r in range(n):
+            for k in range(n):
+                if m[r][k]:
+                    dr.rectangle((round(qx + k * c), round(qy + r * c), round(qx + (k + 1) * c) - 1, round(qy + (r + 1) * c) - 1), fill='#0b0b0b')
+    out_dir = out_dir or os.path.join(HERE, 'chiqish', 'muqova')
+    os.makedirs(out_dir, exist_ok=True)
+    png = os.path.join(out_dir, f'{id_}.png')
+    im.save(png)
+    jp = os.path.join(REPO, 'muqova', f'{id_}.jpg')
+    im.resize((600, 900), Image.LANCZOS).save(jp, quality=88, optimize=True, progressive=True)
+    return png, jp
+
+
 def render(items, out_dir, sayt=False):
     """items: [(id, svg_text)] -> png (2560x3840) va jpg (600x900)."""
     from playwright.sync_api import sync_playwright

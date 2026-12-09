@@ -1,0 +1,649 @@
+#!/usr/bin/env python3
+"""Elektron kutubxona admin boti: Telegram xabarini bajaradi (GitHub Actions ichida ishlaydi).
+
+Oqim: Telegram -> Cloudflare Worker (webhook, adminni tekshiradi) -> GitHub repository_dispatch
+      -> .github/workflows/bot.yml -> shu skript -> katalog.xlsx + sayt fayllari -> git push -> GitHub Pages.
+
+Mahalliy sinov:  BOT_TOKEN=... ADMIN_IDS=123 python tools/bot/ishlov.py --update xabar.json --push-siz
+"""
+import argparse, datetime, glob, html, io, json, os, re, shutil, subprocess, sys, tempfile, traceback
+from contextlib import redirect_stdout
+from types import SimpleNamespace
+
+import requests
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOLS = os.path.dirname(HERE)
+REPO = os.path.dirname(TOOLS)
+sys.path.insert(0, TOOLS)
+import kutubxona as G   # noqa: E402
+import muqova as M      # noqa: E402
+
+TG_MAX_MB = 20            # Bot API getFile orqali yuklab olish chegarasi (core.telegram.org/bots/api#getfile)
+AUDIO_EXT = ('.mp3', '.m4a', '.ogg', '.oga', '.opus', '.aac', '.wav')
+IMG_EXT = ('.jpg', '.jpeg', '.png', '.webp')
+E = html.escape
+s = G.s
+
+
+class Xato(Exception):
+    """Adminga ko'rsatiladigan tushunarli xato."""
+
+
+# ================================================================ Telegram
+class TG:
+    def __init__(self, token, sinov=False):
+        self.token, self.sinov, self.yuborildi = token, sinov, []
+        self.api = f'https://api.telegram.org/bot{token}/'
+
+    def _post(self, method, data, files=None):
+        if self.sinov:
+            self.yuborildi.append((method, data, sorted(files or {})))
+            return {'ok': True, 'result': {}}
+        r = requests.post(self.api + method, data=data, files=files, timeout=120)
+        j = r.json()
+        if not j.get('ok'):
+            print(f'Telegram {method}: {j.get("description")}', file=sys.stderr)
+        return j
+
+    def xabar(self, chat, text, reply=None):
+        for i in range(0, len(text), 3900):       # Telegram: 4096 belgi
+            self._post('sendMessage', {'chat_id': chat, 'text': text[i:i + 3900], 'parse_mode': 'HTML',
+                                       'disable_web_page_preview': 'true',
+                                       **({'reply_parameters': json.dumps({'message_id': reply, 'allow_sending_without_reply': True})}
+                                          if reply and i == 0 else {})})
+
+    def rasm(self, chat, path, caption=''):
+        with open(path, 'rb') as f:
+            return self._post('sendPhoto', {'chat_id': chat, 'caption': caption[:1000], 'parse_mode': 'HTML'}, {'photo': f})
+
+    def hujjat(self, chat, path, caption='', nom=None):
+        with open(path, 'rb') as f:
+            return self._post('sendDocument', {'chat_id': chat, 'caption': caption[:1000], 'parse_mode': 'HTML'},
+                              {'document': (nom or os.path.basename(path), f)})
+
+    def yukla(self, file_id, dst, hajm=None):
+        if hajm and hajm > TG_MAX_MB * 1048576:
+            raise Xato(f'Fayl {hajm / 1048576:.0f} MB. Telegram bot {TG_MAX_MB} MB dan katta faylni ololmaydi. '
+                       'Faylni siqing yoki to\'g\'ridan-to\'g\'ri havolasini (https://...pdf) yuboring.')
+        if self.sinov and os.path.isfile(file_id):     # sinovda file_id = mahalliy fayl yo'li
+            shutil.copyfile(file_id, dst); return dst
+        j = requests.get(self.api + 'getFile', params={'file_id': file_id}, timeout=60).json()
+        if not j.get('ok'):
+            raise Xato(f'Faylni Telegram\'dan olib bo\'lmadi: {j.get("description")}')
+        url = f'https://api.telegram.org/file/bot{self.token}/{j["result"]["file_path"]}'
+        with requests.get(url, stream=True, timeout=600) as r, open(dst, 'wb') as f:
+            r.raise_for_status()
+            for ch in r.iter_content(1 << 20):
+                f.write(ch)
+        return dst
+
+
+# ================================================================ katalog yordamchilari
+def katalog():
+    return G.load(G.KATALOG)
+
+
+def kitob(rows, id_):
+    for d in rows:
+        if s(d['ID']) == id_:
+            return d
+    raise Xato(f'{id_} katalogda yo\'q. Qidirish: /top so\'z')
+
+
+def sahifa(id_):
+    return f'{G.SAYT}k/{id_}/'
+
+
+def pdf_fayllar(id_):
+    return sorted(glob.glob(os.path.join(REPO, 'pdf', f'{id_}-[0-9].pdf')))
+
+
+def eski_pdf_qorovul(d):
+    """K001–K038 kabi: saytda PDF bor, lekin katalogda ochiq deb tasdiqlanmagan. Qayta yasash PDFni olib tashlaydi."""
+    ok, sabab = G.ochiqmi(d)
+    pi = G.page_info(s(d['ID']))
+    if pi and pi['pdf'] and not ok:
+        raise Xato(f'{s(d["ID"])} sahifasida PDF bor, lekin katalogda jamoat mulki deb tasdiqlanmagan ({sabab}). '
+                   'Sahifani qayta yasash bu PDFni olib tashlaydi, K001–K038 bo\'yicha esa qaror hali yo\'q. '
+                   f'Avval PDFni olib tashlash kerak bo\'lsa: /tozala {s(d["ID"])} pdf')
+
+
+def qayta_yasash(id_, muqova_saqla=True, yt_ozgardi=False):
+    """Bitta kitob sahifasini katalogdan qayta yasaydi (mavjud PDF qayta yuklanmaydi), bosh sahifa, oqish, yuklash yangilanadi."""
+    wb, ws, hdr, rows = katalog()
+    d = kitob(rows, id_)
+    pi = G.page_info(id_)
+    if pi and not yt_ozgardi and not s(d['Audio manba nomi']):   # qo'lda yozilgan "(Mutolaa)" kabi izoh yo'qolmasin
+        m = re.search(r"ochiq manbadan olingan \(([^)]{1,120})\)", pi['html'])
+        if m:
+            G.setcell(ws, hdr, d['_row'], 'Audio manba nomi', html.unescape(m.group(1)))
+    G.setcell(ws, hdr, d['_row'], 'Holat', 'Qayta yasash')
+    wb.save(G.KATALOG)
+    return qur([id_], muqova_saqla=muqova_saqla)
+
+
+def qur(ids, muqova_saqla=True):
+    a = SimpleNamespace(katalog=G.KATALOG, baza='', id=ids, sinov=False, mavjud_pdf=True, muqova_saqla=muqova_saqla)
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        G.cmd_qur(a)
+    print(buf.getvalue())
+    log = getattr(a, 'natija', [])
+    xato = [x for x in log if "O'TKAZIB" in x or 'XATO' in x]
+    if xato:
+        raise Xato('Generator: ' + '; '.join(xato))
+    return log
+
+
+_chromium = False
+
+
+def chromium():
+    """Avtomatik muqova (SVG -> PNG) uchun Chromium. Actions'da kerak bo'lganda o'rnatiladi."""
+    global _chromium
+    if _chromium or os.path.isfile('/opt/pw-browsers/chromium') or os.environ.get('CHROMIUM_PATH'):
+        return
+    subprocess.run([sys.executable, '-m', 'playwright', 'install', '--with-deps', 'chromium'], check=True)
+    _chromium = True
+
+
+def chiqish_png(id_):
+    return os.path.join(TOOLS, 'chiqish', 'muqova', f'{id_}.png')
+
+
+# ================================================================ xabarni tahlil qilish
+URL = re.compile(r'https?://\S+')
+
+
+def topid(*matnlar):
+    for t in matnlar:
+        t = URL.sub(' ', t or '')
+        m = re.search(r'(?<![A-Za-z0-9_])[Kk][ -]?(\d{1,3})(?![A-Za-z0-9_])', t)
+        if m:
+            return f'K{int(m.group(1)):03d}'
+    return None
+
+
+def buyruq(text):
+    m = re.match(r'/([A-Za-z_]+)(?:@\w+)?\s*(.*)', text or '', re.S)
+    return (m.group(1).lower(), m.group(2).strip()) if m else (None, (text or '').strip())
+
+
+def fayl_turi(msg):
+    """(tur, file_id, nom, hajm) yoki None. tur: rasm | pdf | audio."""
+    if msg.get('photo'):
+        p = msg['photo'][-1]
+        return 'rasm', p['file_id'], 'rasm.jpg', p.get('file_size')
+    for k in ('audio', 'voice'):
+        if msg.get(k):
+            a = msg[k]
+            nom = a.get('file_name') or ('ovoz.ogg' if k == 'voice' else 'audio.mp3')
+            return 'audio', a['file_id'], nom, a.get('file_size')
+    doc = msg.get('document')
+    if doc:
+        nom = doc.get('file_name') or 'fayl'
+        mime = (doc.get('mime_type') or '').lower()
+        low = nom.lower()
+        if mime == 'application/pdf' or low.endswith('.pdf'):
+            return 'pdf', doc['file_id'], nom, doc.get('file_size')
+        if mime.startswith('image/') or low.endswith(IMG_EXT):
+            return 'rasm', doc['file_id'], nom, doc.get('file_size')
+        if mime.startswith('audio/') or low.endswith(AUDIO_EXT):
+            return 'audio', doc['file_id'], nom, doc.get('file_size')
+        raise Xato(f'"{nom}" turini tanimadim. Qabul qilinadi: rasm (muqova), PDF, audio (mp3/m4a/ogg).')
+    return None
+
+
+# ================================================================ amallar
+# Har bir amal: tayyorla(msg) -> (bajar() funksiyasi, commit matni) ; bajar() repo'ni o'zgartiradi va natija qaytaradi.
+# Natija: dict(matn=..., rasmlar=[(path, caption)], hujjatlar=[(path, caption, nom)])
+
+def amal_karta(id_, tg, chat):
+    _, _, _, rows = katalog()
+    d = kitob(rows, id_)
+    ok, sabab = G.ochiqmi(d)
+    try:
+        yt = G.audio_parse(d['Audio (YouTube)'])
+    except ValueError:
+        yt = 'bor'
+    yt_t = ('pleylist' if isinstance(yt, dict) and 'list' in yt else
+            f'{len(yt["ids"])} ta video' if isinstance(yt, dict) else ('bor' if yt else 'yo\'q'))
+    pdfs, af = pdf_fayllar(id_), G.audio_fayllar(id_)
+    cap = (f'<b>{id_}</b> · {E(s(d["Nomi"]))}\n{E(s(d["Muallif"]))}'
+           + (f' · tarjima: {E(s(d["Tarjimon"]))}' if s(d['Tarjimon']) else '') +
+           f'\n\nHuquq: {E(s(d["Huquq"]) or "—")}' + (' ✅ ochiq' if ok else f' 🔒 ({E(sabab)})') +
+           f'\nPDF: {len(pdfs)} ta · YouTube: {yt_t} · audio fayl: {len(af)} ta'
+           f'\nMuqova: {"admin yuborgan rasm" if M.maxsus_manba(id_) else "avtomatik"}'
+           f'\n{sahifa(id_)}\n\n<i>Shu xabarga javob qilib rasm, PDF, audio yoki YouTube havolasini yuboring.</i>')
+    jp = os.path.join(REPO, 'muqova', f'{id_}.jpg')
+    if os.path.isfile(jp):
+        tg.rasm(chat, jp, cap)
+    else:
+        tg.xabar(chat, cap)
+
+
+def amal_top(q, tg, chat):
+    if not q:
+        raise Xato('Nimani qidiray? Masalan: /top Qodiriy')
+    _, _, _, rows = katalog()
+    n = G.norm(q)
+    top = [d for d in rows if n in G.norm(s(d['Nomi']) + ' ' + s(d['Muallif']) + ' ' + s(d['ID']))]
+    if not top:
+        return tg.xabar(chat, f'"{E(q)}" bo\'yicha kitob topilmadi.')
+    t = '\n'.join(f'<code>{s(d["ID"])}</code> {E(s(d["Nomi"]))} — {E(s(d["Muallif"]))}' for d in top[:30])
+    tg.xabar(chat, t + (f'\n… yana {len(top) - 30} ta' if len(top) > 30 else '') + '\n\nBatafsil: /kitob K0xx')
+
+
+def tayyor_muqova_rasm(id_, fayl, qrsiz):
+    def bajar():
+        _, _, _, rows = katalog(); kitob(rows, id_)
+        if not os.path.isdir(os.path.join(REPO, 'k', id_)):
+            raise Xato(f'{id_} sahifasi saytda hali yo\'q.')
+        os.makedirs(M.MAXSUS, exist_ok=True)
+        from PIL import Image, ImageOps
+        im = ImageOps.exif_transpose(Image.open(fayl)).convert('RGB')
+        im.thumbnail((2400, 3600))
+        im.save(os.path.join(M.MAXSUS, f'{id_}.jpg'), quality=92)
+        q = os.path.join(M.MAXSUS, f'{id_}.qrsiz')
+        if qrsiz:
+            open(q, 'w').write('QR kodsiz\n')
+        elif os.path.isfile(q):
+            os.remove(q)
+        png, jp = M.maxsus(id_, os.path.join(M.MAXSUS, f'{id_}.jpg'), qr=not qrsiz)
+        return dict(matn=f'✅ {id_} muqovasi almashtirildi{" (QR kodsiz)" if qrsiz else ""}.\n{sahifa(id_)}\n'
+                         'Sayt 1–2 daqiqada yangilanadi (telefonda eski rasm keshda qolsa, sahifani yangilang).',
+                    rasmlar=[(jp, f'{id_} · sayt muqovasi')],
+                    hujjatlar=[(png, 'Chop etish uchun (1600×2400)', f'{id_}-muqova.png')])
+    return bajar, f'{id_}: muqova almashtirildi (Telegram bot)'
+
+
+def tayyor_muqova_avto(id_):
+    def bajar():
+        _, _, _, rows = katalog(); d = kitob(rows, id_)
+        for f in (os.path.join(M.MAXSUS, f'{id_}.jpg'), os.path.join(M.MAXSUS, f'{id_}.qrsiz')):
+            if os.path.isfile(f):
+                os.remove(f)
+        chromium()
+        M.render([(id_, M.svg(id_, s(d['Nomi']), s(d['Muallif'])))], os.path.join(TOOLS, 'chiqish', 'muqova'), sayt=True)
+        return dict(matn=f'✅ {id_} uchun avtomatik muqova (nom + muallif + QR) yasaldi.\n{sahifa(id_)}',
+                    rasmlar=[(os.path.join(REPO, 'muqova', f'{id_}.jpg'), id_)],
+                    hujjatlar=[(chiqish_png(id_), 'Chop etish uchun', f'{id_}-muqova.png')])
+    return bajar, f'{id_}: avtomatik muqova (Telegram bot)'
+
+
+def tayyor_nom(id_, ustun, qiymat):
+    if not qiymat:
+        raise Xato(f'Yangi qiymatni yozing: /{"nom" if ustun == "Nomi" else "muallif"} {id_} ...')
+    if len(qiymat) > 200:
+        raise Xato('Juda uzun.')
+
+    def bajar():
+        wb, ws, hdr, rows = katalog(); d = kitob(rows, id_)
+        eski = s(d[ustun])
+        G.setcell(ws, hdr, d['_row'], ustun, qiymat); d[ustun] = qiymat
+        wb.save(G.KATALOG)
+        p = os.path.join(REPO, 'k', id_, 'index.html')
+        if os.path.isfile(p):   # eski sahifani to'liq qayta yozmasdan faqat nom/muallif joylari
+            t = open(p, encoding='utf-8').read()
+            nomi, au = s(d['Nomi']), s(d['Muallif']) + (f' · tarjima: {s(d["Tarjimon"])}' if s(d['Tarjimon']) else '')
+            t = re.sub(r'<title>.*? — Elektron kutubxona</title>', lambda m: f'<title>{E(nomi)} — Elektron kutubxona</title>', t, count=1)
+            t = re.sub(r'<h1>.*?</h1>', lambda m: f'<h1>{E(nomi)}</h1>', t, count=1)
+            t = re.sub(r'<p class="au">.*?</p>', lambda m: f'<p class="au">{E(au)}</p>', t, count=1)
+            t = re.sub(r'alt="[^"]*muqovasi"', lambda m: f'alt="{E(nomi)} muqovasi"', t, count=1)
+            open(p, 'w', encoding='utf-8').write(t)
+        rasmlar, huj = [], []
+        if not M.maxsus_manba(id_):
+            chromium()
+            M.render([(id_, M.svg(id_, s(d['Nomi']), s(d['Muallif'])))], os.path.join(TOOLS, 'chiqish', 'muqova'), sayt=True)
+            rasmlar = [(os.path.join(REPO, 'muqova', f'{id_}.jpg'), id_)]
+            huj = [(chiqish_png(id_), 'Chop etish uchun', f'{id_}-muqova.png')]
+        qur(['-'])   # bosh sahifa, oqish, yuklash
+        return dict(matn=f'✅ {id_}: {ustun.lower()} «{E(eski)}» → «{E(qiymat)}».'
+                         + ('' if rasmlar else '\nMuqova admin yuborgan rasm, unga yozuv qo\'shilmadi.') + f'\n{sahifa(id_)}',
+                    rasmlar=rasmlar, hujjatlar=huj)
+    return bajar, f'{id_}: {ustun.lower()} o\'zgartirildi (Telegram bot)'
+
+
+def _pdf_tekshir(path):
+    if open(path, 'rb').read(5) != b'%PDF-':
+        raise Xato('Bu fayl PDF emas.')
+    if G.mb(path) > G.GITHUB_MAX_MB:
+        raise Xato(f'PDF {G.mb(path):.0f} MB — saytga sig\'maydi (>{G.GITHUB_MAX_MB} MB).')
+
+
+def tayyor_pdf(id_, fayl, qism, manba_nomi):
+    _pdf_tekshir(fayl)
+
+    def bajar():
+        wb, ws, hdr, rows = katalog(); d = kitob(rows, id_)
+        ok, sabab = G.ochiqmi(d)
+        if not ok:
+            raise Xato(f'{id_} «{E(s(d["Nomi"]))}» jamoat mulki emas ({sabab}). Mualliflik huquqi ostidagi kitobning PDF fayli '
+                       'saytga qo\'yilmaydi. Buning o\'rniga YouTube audio havolasini yuborishingiz mumkin.')
+        mavjud = pdf_fayllar(id_)
+        q = qism or 1
+        if q > len(mavjud) + 1:
+            raise Xato(f'{id_} da hozir {len(mavjud)} ta PDF bor. Keyingisi {len(mavjud) + 1}-qism bo\'ladi.')
+        dst = os.path.join(REPO, 'pdf', f'{id_}-{q}.pdf')
+        shutil.copyfile(fayl, dst)
+        manba = G.pdf_sources(d['PDF manba'])[:len(mavjud)]   # asl manba yozuvlari (wikisource:, havola) saqlanadi
+        while len(manba) < len(mavjud):
+            manba.append(f'sayt:pdf/{id_}-{len(manba) + 1}.pdf')
+        while len(manba) < q:
+            manba.append(f'sayt:pdf/{id_}-{len(manba) + 1}.pdf')
+        manba[q - 1] = f'sayt:pdf/{id_}-{q}.pdf'
+        G.setcell(ws, hdr, d['_row'], 'PDF manba', '\n'.join(manba))
+        wb.save(G.KATALOG)
+        log = qayta_yasash(id_)
+        return dict(matn=f'✅ {id_}: PDF {q}-qism saytga qo\'yildi ({G.hajm(dst)}, manba: {E(manba_nomi)}).'
+                         + (' Telefon uchun 40 betlik bo\'laklarga bo\'lindi.' if G.mb(dst) > G.CHUNK_MB else '')
+                         + f'\n{sahifa(id_)}\n<i>{E("; ".join(log))}</i>')
+    return bajar, f'{id_}: PDF {qism or 1}-qism (Telegram bot)'
+
+
+def tayyor_audio_fayl(id_, fayl, nom):
+    ext = os.path.splitext(nom.lower())[1]
+    if ext not in AUDIO_EXT:
+        ext = '.ogg' if nom.lower().startswith('ovoz') else '.mp3'
+
+    def bajar():
+        _, _, _, rows = katalog(); d = kitob(rows, id_)
+        ok, sabab = G.ochiqmi(d)
+        if not ok:
+            raise Xato(f'{id_} «{E(s(d["Nomi"]))}» jamoat mulki emas ({sabab}). Himoyadagi kitobning audio fayli saytga '
+                       'qo\'yilmaydi. YouTube havolasini yuboring: sahifada faqat YouTube pleyeri ko\'rsatiladi.')
+        eski_pdf_qorovul(d)
+        papka = os.path.join(REPO, 'audio', id_)
+        os.makedirs(papka, exist_ok=True)
+        n = len(G.audio_fayllar(id_)) + 1
+        dst = os.path.join(papka, f'{n:02d}{ext}')
+        shutil.copyfile(fayl, dst)
+        log = qayta_yasash(id_)
+        return dict(matn=f'✅ {id_}: audio {n}-qism qo\'shildi ({G.hajm(dst)}).\n{sahifa(id_)}\n<i>{E("; ".join(log))}</i>')
+    return bajar, f'{id_}: audio fayl qo\'shildi (Telegram bot)'
+
+
+def tayyor_youtube(id_, text):
+    links = [u.rstrip(').,;') for u in URL.findall(text) if re.search(r'(youtube\.com|youtu\.be)/', u)]
+    try:
+        a = G.audio_parse('\n'.join(links))
+    except ValueError as e:
+        raise Xato(str(e))
+    qolgan = URL.sub(' ', text)
+    qolgan = re.sub(r'(?<![A-Za-z0-9_])[Kk][ -]?\d{1,3}(?![A-Za-z0-9_])', ' ', qolgan)
+    sonm = re.search(r'(?<!\d)(\d{1,3})(?!\d)', qolgan)
+    son = int(sonm.group(1)) if sonm and 'list' in a else None
+
+    def bajar():
+        wb, ws, hdr, rows = katalog(); d = kitob(rows, id_)
+        eski_pdf_qorovul(d)
+        G.setcell(ws, hdr, d['_row'], 'Audio (YouTube)', '\n'.join(links))
+        G.setcell(ws, hdr, d['_row'], 'Audio qismlar soni', son)
+        G.setcell(ws, hdr, d['_row'], 'Audio manba nomi', None)
+        wb.save(G.KATALOG)
+        log = qayta_yasash(id_, yt_ozgardi=True)
+        t = 'pleylist' + (f', {son} qism' if son else ' (qismlar sonini ham yozsangiz, raqamli tugmalar chiqadi)') if 'list' in a \
+            else f'{len(a["ids"])} ta video'
+        return dict(matn=f'✅ {id_}: YouTube audio yangilandi ({t}).\n{sahifa(id_)}\n<i>{E("; ".join(log))}</i>')
+    return bajar, f'{id_}: YouTube audio (Telegram bot)'
+
+
+def yukla_url(url, dst):
+    with requests.get(url, stream=True, timeout=600, headers={'User-Agent': 'kutubxona-bot/1.0'}) as r:
+        r.raise_for_status()
+        n = 0
+        with open(dst, 'wb') as f:
+            for ch in r.iter_content(1 << 20):
+                n += len(ch)
+                if n > G.GITHUB_MAX_MB * 1048576:
+                    raise Xato(f'Havoladagi fayl {G.GITHUB_MAX_MB} MB dan katta.')
+                f.write(ch)
+    return dst
+
+
+def tayyor_tozala(id_, nima):
+    nima = nima.lower()
+    if nima not in ('pdf', 'audio', 'youtube', 'muqova'):
+        raise Xato(f'Nimani olib tashlay? /tozala {id_} pdf | audio | youtube | muqova')
+    if nima == 'muqova':
+        return tayyor_muqova_avto(id_)
+
+    def bajar():
+        wb, ws, hdr, rows = katalog(); d = kitob(rows, id_)
+        if nima == 'pdf':
+            for f in pdf_fayllar(id_):
+                os.remove(f)
+            for dd in glob.glob(os.path.join(REPO, 'pdf', f'{id_}-[0-9]')):
+                shutil.rmtree(dd)
+            G.setcell(ws, hdr, d['_row'], 'PDF manba', None)
+        elif nima == 'audio':
+            shutil.rmtree(os.path.join(REPO, 'audio', id_), ignore_errors=True)
+        else:
+            eski_pdf_qorovul(d)
+            G.setcell(ws, hdr, d['_row'], 'Audio (YouTube)', None)
+            G.setcell(ws, hdr, d['_row'], 'Audio qismlar soni', None)
+        wb.save(G.KATALOG)
+        log = qayta_yasash(id_)
+        return dict(matn=f'✅ {id_}: {nima} olib tashlandi.\n{sahifa(id_)}\n<i>{E("; ".join(log))}</i>')
+    return bajar, f'{id_}: {nima} olib tashlandi (Telegram bot)'
+
+
+def tayyor_yangi(arg):
+    q = [x.strip() for x in arg.split('|')]
+    if len(q) < 2 or not q[0] or not q[1]:
+        raise Xato('Format: /yangi Nomi | Muallif | muallif vafot yili | tarjimon | tarjimon vafot yili\n'
+                   'Kamida nomi va muallif. Masalan: /yangi O\'tgan kunlar | Abdulla Qodiriy | 1938')
+    nomi, muallif = q[0], q[1]
+    my = G.yil(q[2]) if len(q) > 2 else None
+    tarj = q[3] if len(q) > 3 and q[3] else None
+    ty = G.yil(q[4]) if len(q) > 4 else None
+
+    def bajar():
+        wb, ws, hdr, rows = katalog()
+        for d in rows:
+            if G.norm(s(d['Nomi'])) == G.norm(nomi) and G.norm(s(d['Muallif'])) == G.norm(muallif):
+                raise Xato(f'Bu kitob allaqachon bor: {s(d["ID"])}. /kitob {s(d["ID"])}')
+        n = max(int(s(d['ID'])[1:]) for d in rows if re.fullmatch(r'K\d{3}', s(d['ID']))) + 1
+        id_ = f'K{n:03d}'
+        d = {c: None for c in G.COLS}
+        d.update({'ID': id_, 'Nomi': nomi, 'Muallif': muallif, 'Tarjimon': tarj, 'Muallif vafot yili': my,
+                  'Tarjimon vafot yili': ty, 'Huquq': 'Jamoat mulki', 'Holat': 'Yangi'})
+        if not G.ochiqmi(d)[0]:
+            d['Huquq'] = 'Tekshirilsin' if my is None else 'Himoyada'
+        r = ws.max_row + 1
+        for c in G.COLS:
+            G.setcell(ws, hdr, r, c, d[c])
+        wb.save(G.KATALOG)
+        chromium()
+        log = qur([id_], muqova_saqla=False)
+        ok, sabab = G.ochiqmi(d)
+        return dict(matn=f'✅ Yangi kitob: <b>{id_}</b> «{E(nomi)}» — {E(muallif)}\nHuquq: {d["Huquq"]}'
+                         + (' (PDF va audio fayl qabul qilinadi)' if ok else f' ({E(sabab)}; faqat YouTube havolasi qabul qilinadi)')
+                         + f'\n{sahifa(id_)}\n\nEndi shu ID bilan muqova rasmi, PDF yoki havolalarni yuboring (izohga «{id_}» yozing).',
+                    rasmlar=[(os.path.join(REPO, 'muqova', f'{id_}.jpg'), f'{id_} · muqova')],
+                    hujjatlar=[(os.path.join(REPO, 'qr', f'{id_}.png'), 'QR (stiker uchun)', f'{id_}-QR.png'),
+                               (chiqish_png(id_), 'Muqova, chop etish uchun', f'{id_}-muqova.png')])
+    return bajar, f'Yangi kitob: {nomi} (Telegram bot)'
+
+
+YORDAM = """<b>Elektron kutubxona · admin bot</b>
+
+<b>Kitobni topish</b>
+/top Qodiriy — nom yoki muallif bo'yicha qidirish
+/kitob K040 — kitob kartasi (muqova, huquq, fayllar)
+
+<b>Muqova</b>
+• Rasm yuboring, izohga <code>K040</code> yozing (yoki kitob kartasiga javob qiling). QR o'ng pastki burchakka o'zi qo'yiladi. QR kerak bo'lmasa: <code>K040 qrsiz</code>
+• Sifatli bo'lishi uchun rasmni «Fayl» sifatida yuboring.
+/muqova K040 — avtomatik muqovaga qaytarish
+/nom K040 Yangi nom · /muallif K040 Yangi muallif
+
+<b>Kitob fayllari</b>
+• PDF yuboring, izohga <code>K040</code> (2-kitob bo'lsa <code>K040 2</code>)
+• Audio (mp3/m4a/ogg) yuboring, izohga <code>K040</code> — keyingi qism bo'lib qo'shiladi
+• Havola: <code>K040 https://youtu.be/…</code> (bir nechta video yoki pleylist; pleylistdan keyin qismlar soni: <code>K040 https://youtube.com/playlist?list=… 12</code>)
+• PDF havolasi: <code>K040 https://…/kitob.pdf</code>
+/tozala K040 pdf | audio | youtube | muqova
+
+<b>Yangi kitob</b>
+/yangi Nomi | Muallif | vafot yili | tarjimon | tarjimon vafot yili
+
+<b>Qoidalar</b>
+• PDF va audio FAYL faqat jamoat mulki kitoblariga qabul qilinadi (muallif va tarjimon vafot etganiga 70 yildan oshgan). Himoyadagi kitobga faqat YouTube havolasi.
+• Telegram bot 20 MB dan katta faylni ololmaydi — katta PDF uchun havola yuboring.
+• Har o'zgarishdan keyin sayt 1–2 daqiqada yangilanadi."""
+
+
+def tahlil(msg, tg, tmp):
+    """Xabarni amalga aylantiradi. Qaytaradi: None (javob berildi) yoki (bajar, commit_matn)."""
+    chat = msg['chat']['id']
+    text = msg.get('text') or msg.get('caption') or ''
+    rep = msg.get('reply_to_message') or {}
+    rep_text = rep.get('text') or rep.get('caption') or ''
+    cmd, arg = buyruq(text)
+    id_ = topid(arg if cmd else text) or topid(rep_text)
+
+    if cmd in ('start', 'yordam', 'help'):
+        return tg.xabar(chat, YORDAM)
+    if cmd == 'top':
+        return amal_top(arg, tg, chat)
+    if cmd == 'yangi':
+        return tayyor_yangi(arg)
+    if cmd in ('kitob', 'muqova', 'nom', 'muallif', 'tozala') and not id_:
+        raise Xato(f'Kitob ID sini yozing, masalan: /{cmd} K040')
+    if cmd == 'kitob':
+        return amal_karta(id_, tg, chat)
+    if cmd == 'muqova' and not fayl_turi(msg):
+        return tayyor_muqova_avto(id_)
+    if cmd in ('nom', 'muallif'):
+        qiymat = re.sub(r'^\s*[Kk][ -]?\d{1,3}\s*', '', arg).strip()
+        return tayyor_nom(id_, 'Nomi' if cmd == 'nom' else 'Muallif', qiymat)
+    if cmd == 'tozala':
+        nima = re.sub(r'^\s*[Kk][ -]?\d{1,3}\s*', '', arg).strip().split()
+        return tayyor_tozala(id_, nima[0] if nima else '')
+    if cmd:
+        raise Xato(f'/{cmd} buyrug\'ini bilmayman. /yordam')
+
+    f = fayl_turi(msg)
+    if f:
+        tur, fid, nom, hajm = f
+        if not id_:
+            raise Xato('Qaysi kitob uchun? Fayl izohiga kitob ID sini yozing (masalan K040) yoki kitob kartasiga javob qiling.')
+        dst = os.path.join(tmp, re.sub(r'[^\w.\-]+', '_', nom)[-80:] or 'fayl')
+        tg.yukla(fid, dst, hajm)
+        if tur == 'rasm':
+            return tayyor_muqova_rasm(id_, dst, qrsiz=bool(re.search(r'qr\s*siz|qrsiz|без\s*qr', text, re.I)))
+        if tur == 'pdf':
+            m = re.search(r'(?<![A-Za-z0-9_])[Kk][ -]?\d{1,3}\s+(\d)(?!\d)', text)
+            return tayyor_pdf(id_, dst, int(m.group(1)) if m else 1, nom)
+        return tayyor_audio_fayl(id_, dst, nom)
+
+    urls = URL.findall(text)
+    if urls:
+        if not id_:
+            raise Xato('Havola qaysi kitob uchun? Oldiga ID yozing: K040 https://...')
+        if any(re.search(r'(youtube\.com|youtu\.be)/', u) for u in urls):
+            return tayyor_youtube(id_, text)
+        u = urls[0].rstrip(').,;')
+        dst = yukla_url(u, os.path.join(tmp, 'havola.pdf'))
+        m = re.search(r'(?<![A-Za-z0-9_])[Kk][ -]?\d{1,3}\s+(\d)(?!\d)', URL.sub(' ', text))
+        return tayyor_pdf(id_, dst, int(m.group(1)) if m else 1, u)
+    if id_:
+        return amal_karta(id_, tg, chat)
+    return tg.xabar(chat, 'Tushunmadim. Buyruqlar ro\'yxati: /yordam')
+
+
+# ================================================================ git
+def git(*a, check=True):
+    r = subprocess.run(['git', '-C', REPO, *a], capture_output=True, text=True)
+    if check and r.returncode:
+        raise RuntimeError(f'git {" ".join(a)}: {r.stderr.strip()[-400:]}')
+    return r
+
+
+def push_bilan(bajar, commit, push=True):
+    """Boshqa bot xabari bir vaqtda push qilgan bo'lsa, eng yangi main ustida amalni qaytadan bajaradi."""
+    for urinish in range(5):
+        if push:
+            git('fetch', '--depth=1', 'origin', 'main')
+            git('reset', '--hard', 'origin/main')
+            git('clean', '-fdq', '--', '.', ':!tools/chiqish')
+        nat = bajar()
+        if not git('status', '--porcelain').stdout.strip():
+            return nat
+        git('add', '-A')
+        git('-c', 'user.name=Kutubxona bot', '-c', 'user.email=41898333+github-actions[bot]@users.noreply.github.com',
+            'commit', '-qm', commit)
+        if not push:
+            return nat
+        if git('push', 'origin', 'HEAD:main', check=False).returncode == 0:
+            pages_build()
+            return nat
+        print(f'push rad etildi, qayta urinish {urinish + 2}', file=sys.stderr)
+    raise Xato('Saytga yozib bo\'lmadi (5 urinish). Birozdan keyin qayta yuboring.')
+
+
+def pages_build():
+    tok, repo = os.environ.get('GITHUB_TOKEN'), os.environ.get('GITHUB_REPOSITORY')
+    if tok and repo:
+        try:
+            requests.post(f'https://api.github.com/repos/{repo}/pages/builds', timeout=30,
+                          headers={'Authorization': f'Bearer {tok}', 'Accept': 'application/vnd.github+json'})
+        except requests.RequestException:
+            pass
+
+
+# ================================================================ asosiy
+def ishla(update, tg, push=True):
+    msg = update.get('message') or update.get('edited_message')
+    if not msg:
+        return
+    chat, uid = msg['chat']['id'], (msg.get('from') or {}).get('id')
+    admins = {x.strip() for x in os.environ.get('ADMIN_IDS', '').split(',') if x.strip()}
+    if str(uid) not in admins:
+        print(f'admin emas: {uid}', file=sys.stderr)
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            r = tahlil(msg, tg, tmp)
+            if not r:
+                return
+            bajar, commit = r
+            nat = push_bilan(bajar, commit, push)
+            tg.xabar(chat, nat['matn'], reply=msg.get('message_id'))
+            for p, c in nat.get('rasmlar', []):
+                if os.path.isfile(p):
+                    tg.rasm(chat, p, c)
+            for p, c, n in nat.get('hujjatlar', []):
+                if os.path.isfile(p):
+                    tg.hujjat(chat, p, c, n)
+        except Xato as e:
+            tg.xabar(chat, '⚠️ ' + str(e), reply=msg.get('message_id'))
+        except Exception as e:
+            traceback.print_exc()
+            tg.xabar(chat, f'❌ Kutilmagan xato: {E(type(e).__name__)}: {E(str(e)[:300])}\n'
+                           'Hech narsa o\'zgartirilmadi. GitHub → Actions bo\'limida batafsil log bor.', reply=msg.get('message_id'))
+            raise
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--update', help='Telegram update JSON fayli (sinov uchun)')
+    ap.add_argument('--push-siz', action='store_true', help='commit qiladi, lekin push qilmaydi')
+    ap.add_argument('--sinov', action='store_true', help='Telegram\'ga yubormaydi, nima yuborilishini chiqaradi')
+    a = ap.parse_args()
+    if a.update:
+        upd = json.load(open(a.update, encoding='utf-8'))
+    else:
+        ev = json.load(open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8'))
+        upd = ev['client_payload']['update']
+    tg = TG(os.environ.get('BOT_TOKEN', ''), sinov=a.sinov)
+    ishla(upd, tg, push=not a.push_siz)
+    if a.sinov:
+        for m in tg.yuborildi:
+            print('TG>', m[0], json.dumps({k: v for k, v in m[1].items() if k != 'parse_mode'}, ensure_ascii=False)[:600], m[2])
+
+
+if __name__ == '__main__':
+    main()

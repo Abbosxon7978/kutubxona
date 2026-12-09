@@ -8,6 +8,10 @@ katalog.xlsx (Kitoblar varag'i)  ->  python tools/kutubxona.py qur  ->  k/K092/ 
                                                                       oqish/index.html (BOOKS, bo'laklar)
 ```
 
+## Telegram admin bot
+
+Muqova, PDF, audio va havolalarni Telegram orqali qo'shish: [`tools/bot/README.md`](bot/README.md).
+
 ## Fayllar
 
 | Fayl | Vazifasi |
@@ -61,7 +65,7 @@ K001–K038 PDF lari haqida qaror hali yo'q, shuning uchun ular (K024, K035 ham)
 | Jamoat mulki deb yozilgan, lekin vafot yili yo'q yoki 70 yil o'tmagan | Kitob **o'tkazib yuboriladi**, katalogni to'g'rilash so'raladi |
 
 2026 yilda ochiq: vafot yili 1955 yoki undan oldin (O'RQ-42, 35-modda: vafotdan keyingi yil 1-yanvaridan 70 yil).
-MP3/M4A fayllar saytga hech qachon ko'chirilmaydi, audio faqat YouTube embed.
+Himoyadagi kitob audiosi faqat YouTube embed. O'z audio fayli (`audio/Kxxx/01.mp3`) faqat jamoat mulki kitoblarida sahifaga chiqadi (Telegram bot qo'shadi).
 
 ## OneDrive bazasi
 

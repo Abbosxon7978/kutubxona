@@ -1,0 +1,6 @@
+name = "kutubxona-bot"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+GH_REPO = "Abbosxon7978/kutubxona"

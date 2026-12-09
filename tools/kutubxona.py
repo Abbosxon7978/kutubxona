@@ -139,6 +139,21 @@ def audio_html(a, n, manba):
             f"<p class=\"note\">Audio YouTube'dagi ochiq manbadan olingan{m}. Yozuv YouTube'da qoladi, sayt faqat ko'rsatadi.</p>\n")
 
 
+def audio_fayllar(id_):
+    """Saytdagi o'z audio fayllari: audio/Kxxx/01.mp3 ... (faqat jamoat mulki kitoblari uchun, Telegram bot qo'shadi)."""
+    return sorted(f for f in glob.glob(os.path.join(REPO, 'audio', id_, '*'))
+                  if f.lower().endswith(('.mp3', '.m4a', '.ogg', '.oga', '.opus', '.aac', '.wav')))
+
+
+def audio_fayl_html(id_, files, sarlavha=True):
+    h = '<h2>🎧 Tinglash</h2>' if sarlavha else '<div class="tl">Audio fayllar</div>'
+    for i, f in enumerate(files, 1):
+        rel = os.path.relpath(f, REPO).replace(os.sep, '/')
+        h += (f'<div class="tl">{i}-qism</div><audio controls preload="none" style="width:100%;margin:0 0 10px" '
+              f'src="../../{E(rel)}"></audio>')
+    return h + '<p class="note">Yozuv jamoat mulkidagi asar asosida.</p>\n'
+
+
 # ---------------------------------------------------------------- PDF
 def pdf_sources(v):
     return [x.strip().strip('"') for x in re.split(r'[\n;]+', s(v)) if x.strip()]
@@ -184,7 +199,7 @@ def mb(p):
 
 
 # ---------------------------------------------------------------- sahifa
-def page_html(d, parts, audio, ruxsat_sabab):
+def page_html(d, parts, audio, ruxsat_sabab, afayllar=()):
     id_, t, a = s(d['ID']), s(d['Nomi']), s(d['Muallif'])
     au = a + (f' · tarjima: {s(d["Tarjimon"])}' if s(d['Tarjimon']) else '')
     h = HEAD.format(id=id_, t=E(t), a=E(au))
@@ -196,13 +211,15 @@ def page_html(d, parts, audio, ruxsat_sabab):
             k = f'{i}-kitob' if len(parts) > 1 else ''
             nm = f'{t} ({i}-kitob)' if len(parts) > 1 else t
             h += (f'<a class="btn" href="../../oqish/?k={id_}&q={i}">📄 {k + "ni" if k else "Kitobni"} o\'qish</a>\n'
-                  f'<a class="btn alt" href="../../pdf/{id_}-{i}.pdf" download="{E(nm)}.pdf">⬇️ {k + " " if k else ""}PDFni yuklab olish <span>{size:.1f} MB</span></a>')
+                  f'<a class="btn alt" href="../../pdf/{id_}-{i}.pdf" download="{E(nm)}.pdf">⬇️ {k + " " if k else ""}PDFni yuklab olish <span>{f"{size:.1f} MB" if size >= 1 else f"{max(1, round(size * 1024))} KB"}</span></a>')
         h += '\n<p class="note">Matn jamoat mulki (muallif vafot etganiga 70 yildan oshgan).</p>\n'
     if audio:
         h += audio_html(audio, yil(d['Audio qismlar soni']), s(d['Audio manba nomi']))
         if not parts:
             h += "<p class=\"note\">Kitob matni mualliflik huquqi ostida, shuning uchun PDF berilmagan.</p>\n" if ruxsat_sabab else ''
-    if not parts and not audio:
+    if afayllar:
+        h += audio_fayl_html(s(d['ID']), afayllar, sarlavha=not audio)
+    if not parts and not audio and not afayllar:
         h += QAYERDA
     return h + FOOT
 
@@ -222,7 +239,7 @@ def page_info(id_):
     t = open(p, encoding='utf-8').read()
     return dict(nomi=html.unescape(re.search(r'<h1>(.*?)</h1>', t).group(1)),
                 muallif=html.unescape(re.search(r'<p class="au">(.*?)</p>', t).group(1)),
-                audio='youtube' in t, pdf='oqish/?k=' in t, html=t)
+                audio='youtube' in t or '<audio' in t, pdf='oqish/?k=' in t, html=t)
 
 
 def build_index(rows):
@@ -379,6 +396,9 @@ def cmd_qur(a):
         except ValueError as e:
             log.append(f'{id_}: O\'TKAZIB YUBORILDI — {e}'); continue
         srcs = pdf_sources(d['PDF manba'])
+        if not srcs and getattr(a, 'mavjud_pdf', False):
+            srcs = ['sayt:' + os.path.relpath(f, REPO).replace(os.sep, '/')
+                    for f in sorted(glob.glob(os.path.join(REPO, 'pdf', f'{id_}-[0-9].pdf')))]
         parts = []
         if srcs and not ok and s(d['Huquq']) == 'Jamoat mulki':
             log.append(f'{id_}: O\'TKAZIB YUBORILDI — "Jamoat mulki" deb belgilangan, lekin {sabab}. Katalogni to\'g\'rilang.'); continue
@@ -390,6 +410,15 @@ def cmd_qur(a):
                     dst = os.path.join(REPO, 'pdf', f'{id_}-{i}.pdf')
                     if a.sinov:
                         parts.append(0.0); continue
+                    if os.path.isfile(dst) and (getattr(a, 'mavjud_pdf', False) or src.lower().startswith('sayt:')):
+                        cd = os.path.join(REPO, 'pdf', f'{id_}-{i}')
+                        if mb(dst) > CHUNK_MB and not os.path.isdir(cd):
+                            split_pdf(dst, cd)
+                        elif mb(dst) <= CHUNK_MB and os.path.isdir(cd):
+                            shutil.rmtree(cd)
+                        parts.append(mb(dst)); continue
+                    if src.lower().startswith('sayt:'):
+                        raise FileNotFoundError(f'{dst} yo\'q (manba "{src}")')
                     tmp = dst + '.tmp'
                     fetch_pdf(src, tmp, a.baza, d)
                     if mb(tmp) > GITHUB_MAX_MB:
@@ -401,17 +430,26 @@ def cmd_qur(a):
                     parts.append(mb(dst))
             except Exception as e:
                 log.append(f'{id_}: XATO — PDF: {e}'); continue
-        turi = 'To\'liq' if parts else ('Audio' if audio else 'Katalog')
+        afayllar = audio_fayllar(id_) if ok else []
+        if audio_fayllar(id_) and not ok:
+            log.append(f'{id_}: audio/{id_}/ dagi fayllar sahifaga QO\'YILMADI ({sabab}).')
+        turi = 'To\'liq' if parts else ('Audio' if audio or afayllar else 'Katalog')
         if not a.sinov:
             os.makedirs(os.path.join(REPO, 'k', id_), exist_ok=True)
-            open(os.path.join(REPO, 'k', id_, 'index.html'), 'w', encoding='utf-8').write(page_html(d, parts, audio, sabab))
-            muqova.qr_png(id_, os.path.join(REPO, 'qr', f'{id_}.png'))
-            covers.append((id_, muqova.svg(id_, nomi, s(d['Muallif']))))
+            open(os.path.join(REPO, 'k', id_, 'index.html'), 'w', encoding='utf-8').write(page_html(d, parts, audio, sabab, afayllar))
+            if not os.path.isfile(os.path.join(REPO, 'qr', f'{id_}.png')):
+                muqova.qr_png(id_, os.path.join(REPO, 'qr', f'{id_}.png'))
+            mx = muqova.maxsus_manba(id_)
+            if mx:
+                muqova.maxsus(id_, mx, qr=not muqova.maxsus_qrsiz(id_))
+            elif not (getattr(a, 'muqova_saqla', False) and os.path.isfile(os.path.join(REPO, 'muqova', f'{id_}.jpg'))):
+                covers.append((id_, muqova.svg(id_, nomi, s(d['Muallif']))))
             setcell(ws, hdr, d['_row'], 'Holat', 'Saytda')
             setcell(ws, hdr, d['_row'], 'Sahifa turi', turi)
             setcell(ws, hdr, d['_row'], 'PDF qismlar', len(parts) or None)
             setcell(ws, hdr, d['_row'], 'Kitob sahifasi (QR)', SAYT + f'k/{id_}/')
-        log.append(f'{id_} {nomi}: {turi}' + (f', PDF {len(parts)} ta' if parts else '') + (', audio' if audio else ''))
+        log.append(f'{id_} {nomi}: {turi}' + (f', PDF {len(parts)} ta' if parts else '') + (', audio' if audio else '')
+                   + (f', audio fayl {len(afayllar)} ta' if afayllar else ''))
     if covers:
         muqova.render(covers, os.path.join(HERE, 'chiqish', 'muqova'), sayt=True)
     # bosh sahifa va o'quvchi har safar katalogdan qayta yig'iladi
@@ -430,6 +468,7 @@ def cmd_qur(a):
     print(f'Bosh sahifa: {n} ta kitob. O\'quvchida PDF li kitoblar: {len(books)}, bo\'laklangan PDF: {len(ch)}.')
     if covers:
         print('Chop etish uchun muqovalar: tools/chiqish/muqova/<ID>.png')
+    a.natija = log
 
 
 def cmd_yuklash(a):
@@ -505,6 +544,8 @@ def main():
                     help="PDF manbasidagi nisbiy yo'llar shu papkaga nisbatan (masalan OneDrive'dagi Elektron kutubxona)")
     ap.add_argument('--id', nargs='*', help='faqat shu ID lar')
     ap.add_argument('--sinov', action='store_true', help='hech narsa yozmasdan ko\'rsatadi')
+    ap.add_argument('--mavjud-pdf', dest='mavjud_pdf', action='store_true', help='saytdagi pdf/ fayllari qayta yuklanmaydi')
+    ap.add_argument('--muqova-saqla', dest='muqova_saqla', action='store_true', help='mavjud muqova qayta yasalmaydi')
     a = ap.parse_args()
     sys.exit({'tekshir': cmd_tekshir, 'qur': cmd_qur, 'yuklash': cmd_yuklash, 'katalog-tikla': cmd_tikla}[a.buyruq](a) or 0)
 
