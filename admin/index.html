@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Kutubxona boshqaruvi</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{
+  --bg:var(--tg-theme-bg-color,#f6f3ec);--bg2:var(--tg-theme-secondary-bg-color,#ece7dc);
+  --card:var(--tg-theme-section-bg-color,#fffdf8);--ink:var(--tg-theme-text-color,#1d2421);
+  --mute:var(--tg-theme-hint-color,#6b726e);--acc:var(--tg-theme-button-color,#0b5d4b);
+  --acc-ink:var(--tg-theme-button-text-color,#fff);--link:var(--tg-theme-link-color,#0b5d4b);
+  --danger:var(--tg-theme-destructive-text-color,#c0392b);--line:rgba(127,127,127,.22);
+  --ok:#1f8a4c;--lock:#b26a00;
+}
+@media (prefers-color-scheme:dark){:root:not(.tg){--bg:#131816;--bg2:#0d110f;--card:#1b2220;--ink:#e8ece9;--mute:#94a09a;--acc:#3fae8f;--link:#6fd1b4}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg2);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+.wrap{max-width:720px;margin:0 auto;padding:12px 12px calc(24px + env(safe-area-inset-bottom))}
+h1{font-size:19px;margin:4px 2px 10px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);margin:18px 4px 6px;font-weight:600}
+.bar{display:flex;gap:8px;position:sticky;top:0;z-index:5;background:var(--bg2);padding:6px 0 8px}
+input,textarea,select{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;outline:none}
+input:focus,textarea:focus{border-color:var(--acc)}
+textarea{min-height:76px;resize:vertical}
+button,.btn{font:inherit;font-weight:600;border:0;border-radius:10px;padding:10px 14px;background:var(--acc);color:var(--acc-ink);cursor:pointer;white-space:nowrap;text-align:center;display:inline-block;text-decoration:none}
+button.alt{background:var(--card);color:var(--link);border:1px solid var(--line)}
+button.del{background:transparent;color:var(--danger);border:1px solid var(--line)}
+button:disabled{opacity:.45;cursor:default}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:0 0 8px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;padding:6px 12px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--ink);font-weight:500;font-size:13.5px}
+.chip.on{background:var(--acc);color:var(--acc-ink);border-color:transparent}
+.list{background:var(--card);border-radius:14px;overflow:hidden}
+.row{display:flex;gap:12px;padding:10px 12px;align-items:center;border-bottom:1px solid var(--line);cursor:pointer}
+.row:last-child{border-bottom:0}
+.row:active{background:var(--bg2)}
+.th{width:44px;height:66px;border-radius:5px;object-fit:cover;background:var(--bg2);flex:none}
+.rt{min-width:0;flex:1}
+.rt b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rt>span{color:var(--mute);font-size:13.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bd{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}
+.b{font-size:11.5px;padding:1px 7px;border-radius:99px;background:var(--bg2);color:var(--mute)}
+.b.ok{color:var(--ok)} .b.lock{color:var(--lock)}
+.id{font:600 12px ui-monospace,Menlo,monospace;color:var(--mute)}
+.card{background:var(--card);border-radius:14px;padding:12px}
+.hero{display:flex;gap:14px;align-items:flex-start}
+.hero img{width:110px;aspect-ratio:2/3;object-fit:cover;border-radius:8px;background:var(--bg2);flex:none;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+.hero h1{margin:0 0 4px;font-size:18px}
+.hero p{margin:0 0 6px;color:var(--mute)}
+.st{font-size:13.5px;margin-top:6px}
+.st div{margin:2px 0}
+.f{display:flex;gap:8px;align-items:stretch;margin-top:8px}
+.f>input,.f>select,.f>textarea{flex:1}
+.f>.sm{flex:0 0 92px}
+.note{font-size:13px;color:var(--mute);margin:6px 2px 0}
+.lockbox{font-size:13.5px;color:var(--lock);background:rgba(178,106,0,.09);border-radius:10px;padding:10px 12px;margin-top:6px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+label.ck{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:8px}
+label.ck input{width:20px;height:20px;accent-color:var(--acc)}
+.up{position:relative;overflow:hidden}
+.up input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer}
+.prog{height:4px;border-radius:4px;background:var(--bg2);margin-top:8px;overflow:hidden;display:none}
+.prog i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+.toast{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));max-width:696px;margin:0 auto;background:#1d2421;color:#fff;border-radius:12px;padding:12px 14px;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.25);transform:translateY(150%);visibility:hidden;transition:transform .25s,visibility .25s;z-index:20}
+.toast.on{transform:none;visibility:visible}
+.toast.err{background:#8e2b20}
+.empty{padding:28px;text-align:center;color:var(--mute)}
+.warn{background:rgba(178,106,0,.12);color:var(--lock);border-radius:12px;padding:10px 12px;font-size:13.5px;margin-bottom:10px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hidden{display:none!important}
+a{color:var(--link)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="tgwarn" class="warn hidden">Bu panel Telegram ichida, bot menyusidagi «Kutubxona» tugmasi orqali ochilganda ishlaydi. Brauzerda faqat ko'rish mumkin.</div>
+
+  <!-- RO'YXAT -->
+  <section id="vList">
+    <div class="top"><h1>📚 Elektron kutubxona</h1><button id="bNew">+ Yangi kitob</button></div>
+    <div class="bar"><input id="q" type="search" placeholder="Nomi, muallif yoki K040" autocomplete="off"></div>
+    <div class="chips" id="chips"></div>
+    <div class="list" id="list"><div class="empty">Yuklanmoqda…</div></div>
+    <p class="note" id="cnt"></p>
+  </section>
+
+  <!-- KITOB -->
+  <section id="vBook" class="hidden">
+    <div class="card hero">
+      <img id="dCov" alt="">
+      <div style="min-width:0">
+        <span class="id" id="dId"></span>
+        <h1 id="dNom"></h1>
+        <p id="dMua"></p>
+        <div class="st" id="dSt"></div>
+      </div>
+    </div>
+    <div class="grid2">
+      <button class="alt" id="bSayt">🌐 Saytda ochish</button>
+      <button class="alt" id="bKarta">💬 Kartani chatga</button>
+    </div>
+
+    <h2>Muqova</h2>
+    <div class="card">
+      <div class="grid2" style="margin-top:0">
+        <span class="btn up">🖼 Rasm yuklash<input type="file" id="fCov" accept="image/*"></span>
+        <button class="alt" id="bAvto">↺ Avtomatik muqova</button>
+      </div>
+      <label class="ck"><input type="checkbox" id="cQr" checked> QR kodni o'ng pastki burchakka qo'yish</label>
+      <div class="prog" id="pCov"><i></i></div>
+      <p class="note">Rasm 2:3 nisbatga qirqiladi. Sifatli rasm yuklang (kamida 800×1200).</p>
+    </div>
+
+    <h2>Ma'lumot</h2>
+    <div class="card">
+      <div class="f" style="margin-top:0"><input id="iNom" placeholder="Nomi"><button class="alt" data-save="nom">Saqlash</button></div>
+      <div class="f"><input id="iMua" placeholder="Muallif"><button class="alt" data-save="muallif">Saqlash</button></div>
+      <div class="f"><input id="iMy" class="sm" inputmode="numeric" placeholder="Muallif †"><input id="iTy" class="sm" inputmode="numeric" placeholder="Tarjimon †"><button class="alt" data-save="yil">Vafot yili</button></div>
+      <p class="note">Vafot yili kiritilsa, huquq avtomatik hisoblanadi (vafotdan 70 yil o'tgan bo'lsa — jamoat mulki).</p>
+    </div>
+
+    <h2>Audio · YouTube</h2>
+    <div class="card">
+      <textarea id="iYt" placeholder="https://youtu.be/…  (har qatorda bitta video yoki bitta pleylist)"></textarea>
+      <div class="f"><input id="iQism" class="sm" inputmode="numeric" placeholder="Qismlar"><button data-save="yt" style="flex:1">YouTube saqlash</button></div>
+      <p class="note">Pleylist uchun qismlar sonini yozsangiz, sahifada raqamli tugmalar chiqadi.</p>
+    </div>
+
+    <h2>Kitob fayllari</h2>
+    <div class="card">
+      <div id="lockF" class="lockbox hidden"></div>
+      <div id="openF">
+        <div class="f" style="margin-top:0">
+          <select id="sQism" class="sm"><option value="1">1-kitob</option><option value="2">2-kitob</option><option value="3">3-kitob</option><option value="4">4-kitob</option><option value="5">5-kitob</option></select>
+          <span class="btn up" style="flex:1">📄 PDF yuklash<input type="file" id="fPdf" accept="application/pdf,.pdf"></span>
+        </div>
+        <div class="f"><span class="btn up" style="flex:1">🎧 Audio fayl yuklash<input type="file" id="fAud" accept="audio/*,.mp3,.m4a,.ogg,.opus"></span></div>
+        <div class="f"><input id="iUrl" placeholder="yoki PDF havolasi: https://…/kitob.pdf"><button class="alt" data-save="url">Yuborish</button></div>
+        <div class="prog" id="pFil"><i></i></div>
+        <p class="note">Panel orqali 49 MB gacha. Kattaroq faylni bot chatiga to'g'ridan-to'g'ri yuboring (izohga kitob ID si).</p>
+      </div>
+    </div>
+
+    <h2>Olib tashlash</h2>
+    <div class="grid2">
+      <button class="del" data-del="pdf">PDF</button>
+      <button class="del" data-del="audio">Audio fayllar</button>
+      <button class="del" data-del="youtube">YouTube</button>
+      <button class="del" data-del="muqova">Maxsus muqova</button>
+    </div>
+  </section>
+
+  <!-- YANGI -->
+  <section id="vNew" class="hidden">
+    <h1>Yangi kitob</h1>
+    <div class="card">
+      <input id="nNom" placeholder="Nomi *">
+      <div class="f"><input id="nMua" placeholder="Muallif *"><input id="nMy" class="sm" inputmode="numeric" placeholder="Vafot yili"></div>
+      <div class="f"><input id="nTar" placeholder="Tarjimon (bo'lsa)"><input id="nTy" class="sm" inputmode="numeric" placeholder="Vafot yili"></div>
+      <div class="f"><button id="bNewGo" style="flex:1">Kitob qo'shish</button></div>
+      <p class="note">ID avtomatik beriladi. Muqova, sahifa va QR yasaladi, natija bot chatiga keladi. Keyin ro'yxatdan kitobni ochib, rasm, PDF yoki havolalarni qo'shasiz.</p>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const API = 'https://kutubxona-bot.abbos7978.workers.dev';
+const SAYT = 'https://abbosxon7978.github.io/kutubxona/';
+const tg = window.Telegram && Telegram.WebApp;
+const initData = tg ? tg.initData : '';
+if (tg && initData) { document.documentElement.classList.add('tg'); tg.ready(); tg.expand(); }
+else document.getElementById('tgwarn').classList.remove('hidden');
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = s => String(s || '').toLowerCase().replace(/[ʻʼ'`‘’]/g, '').replace(/ö/g,'o').replace(/ğ/g,'g').replace(/ş/g,'sh').replace(/ç/g,'ch');
+let K = [], cur = null, filt = 'all';
+
+function toast(t, err) {
+  const el = $('toast'); el.textContent = t; el.className = 'toast on' + (err ? ' err' : '');
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.className = 'toast', err ? 6000 : 4200);
+}
+function haptic(t) { try { tg.HapticFeedback.notificationOccurred(t); } catch {} }
+function confirmBox(t) {
+  return new Promise(r => tg && tg.showConfirm && initData ? tg.showConfirm(t, r) : r(window.confirm(t)));
+}
+
+// ---------- ma'lumot
+async function load() {
+  try {
+    const r = await fetch('kitoblar.json?t=' + Date.now(), { cache: 'no-store' });
+    K = (await r.json()).kitoblar;
+  } catch (e) { $('list').innerHTML = '<div class="empty">Ro\'yxatni yuklab bo\'lmadi.</div>'; return; }
+  renderList();
+  if (cur) { const k = K.find(x => x.id === cur.id); if (k) openBook(k, true); }
+}
+
+const FILTR = [
+  ['all', 'Hammasi', () => true],
+  ['ochiq', '✅ Jamoat mulki', k => k.ochiq],
+  ['lock', '🔒 Himoyada', k => !k.ochiq],
+  ['nopdf', 'PDF siz (ochiq)', k => k.ochiq && !k.pdf],
+  ['noaudio', 'Audiosiz', k => !k.yt && !k.audio],
+  ['tek', 'Huquq tekshirilsin', k => k.huquq === 'Tekshirilsin' || !k.huquq],
+  ['maxsus', 'Maxsus muqova', k => k.maxsus],
+];
+function renderChips() {
+  $('chips').innerHTML = FILTR.map(([k, t]) => `<button class="chip${k === filt ? ' on' : ''}" data-f="${k}">${t}</button>`).join('');
+}
+$('chips').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; filt = b.dataset.f; renderChips(); renderList(); };
+
+function badges(k) {
+  const b = [k.ochiq ? '<span class="b ok">ochiq</span>' : '<span class="b lock">🔒</span>'];
+  if (k.pdf) b.push(`<span class="b">PDF${k.pdf > 1 ? ' ×' + k.pdf : ''}</span>`);
+  if (k.yt) b.push('<span class="b">YouTube</span>');
+  if (k.audio) b.push(`<span class="b">🎧 ${k.audio}</span>`);
+  if (k.maxsus) b.push('<span class="b">muqova ✎</span>');
+  return b.join('');
+}
+function renderList() {
+  const q = norm($('q').value.trim()), f = FILTR.find(x => x[0] === filt)[2];
+  const qid = (q.match(/^k\s?-?(\d{1,3})$/) || [])[1];
+  const L = K.filter(k => f(k) && (!q || (qid ? k.id === 'K' + qid.padStart(3, '0') : norm(k.id + ' ' + k.nomi + ' ' + k.muallif + ' ' + k.tarjimon).includes(q))));
+  $('list').innerHTML = L.length ? L.map(k => `<div class="row" data-id="${k.id}">
+      <img class="th" loading="lazy" src="../muqova/${k.id}.jpg?v=${k.v}" alt="">
+      <div class="rt"><b>${esc(k.nomi)}</b><span><span class="id">${k.id}</span> · ${esc(k.muallif)}</span><div class="bd">${badges(k)}</div></div></div>`).join('')
+    : '<div class="empty">Hech narsa topilmadi</div>';
+  $('cnt').textContent = `${L.length} / ${K.length} ta kitob`;
+}
+$('q').oninput = renderList;
+$('list').onclick = e => { const r = e.target.closest('[data-id]'); if (r) openBook(K.find(k => k.id === r.dataset.id)); };
+
+// ---------- ko'rinishlar
+function show(v) {
+  ['vList', 'vBook', 'vNew'].forEach(x => $(x).classList.toggle('hidden', x !== v));
+  if (tg && tg.BackButton) v === 'vList' ? tg.BackButton.hide() : tg.BackButton.show();
+  if (v === 'vList') cur = null;
+  window.scrollTo(0, 0);
+}
+if (tg && tg.BackButton) tg.BackButton.onClick(() => show('vList'));
+$('bNew').onclick = () => show('vNew');
+
+function openBook(k, qayta) {
+  cur = k;
+  $('dCov').src = `../muqova/${k.id}.jpg?v=${k.v}`;
+  $('dId').textContent = k.id; $('dNom').textContent = k.nomi;
+  $('dMua').textContent = k.muallif + (k.tarjimon ? ' · tarjima: ' + k.tarjimon : '');
+  const yt = k.yt_tur === 'list' ? 'pleylist' + (k.qism ? `, ${k.qism} qism` : '') : k.yt_tur ? k.yt_tur + ' ta video' : "yo'q";
+  $('dSt').innerHTML = `<div>${k.ochiq ? '✅ Jamoat mulki' : '🔒 ' + esc(k.huquq || 'Huquq yozilmagan')}</div>
+    <div>PDF: ${k.pdf || "yo'q"} · YouTube: ${yt} · audio: ${k.audio || "yo'q"}</div>
+    <div>Muqova: ${k.maxsus ? 'yuklangan rasm' + (k.qrsiz ? ' (QR siz)' : '') : 'avtomatik'}</div>`;
+  if (!qayta) {
+    $('iNom').value = k.nomi; $('iMua').value = k.muallif;
+    $('iMy').value = k.my || ''; $('iTy').value = k.ty || '';
+    $('iYt').value = k.yt || ''; $('iQism').value = k.qism || ''; $('iUrl').value = '';
+    $('cQr').checked = !k.qrsiz;
+  }
+  $('lockF').classList.toggle('hidden', k.ochiq); $('openF').classList.toggle('hidden', !k.ochiq);
+  $('lockF').innerHTML = `🔒 Bu kitob jamoat mulki deb tasdiqlanmagan (${esc(k.sabab)}). PDF va audio FAYL faqat jamoat mulki kitoblariga qo'yiladi. Audio uchun YouTube havolasidan foydalaning.`
+    + (k.huquq !== 'Himoyada' ? '<br>Agar muallif 70 yildan oldin vafot etgan bo\'lsa, yuqorida vafot yilini kiriting.' : '');
+  $('iTy').classList.toggle('hidden', !k.tarjimon);
+  if (!qayta) show('vBook');
+}
+
+// ---------- amallar
+async function yubor(matn, ok) {
+  if (!initData) return toast('Panelni Telegram bot ichidan oching.', true);
+  try {
+    const r = await fetch(API + '/api', { method: 'POST', headers: { 'content-type': 'application/json', 'x-init-data': initData }, body: JSON.stringify({ matn }) });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.xato || r.status);
+    haptic('success'); toast(ok || '✅ Yuborildi. Natija 1–2 daqiqada bot chatiga keladi.');
+    kechroq();
+  } catch (e) { haptic('error'); toast('❌ ' + e.message, true); }
+}
+function faylYubor(file, izoh, prog) {
+  if (!initData) return toast('Panelni Telegram bot ichidan oching.', true);
+  if (!file) return;
+  if (file.size > 49 * 1048576) return toast(`Fayl ${(file.size / 1048576).toFixed(0)} MB. Panel orqali 49 MB gacha; uni bot chatiga yuboring, izohga «${izoh}» yozing.`, true);
+  const fd = new FormData(); fd.append('initData', initData); fd.append('izoh', izoh); fd.append('file', file, file.name);
+  const x = new XMLHttpRequest(), p = $(prog), bar = p.firstElementChild;
+  p.style.display = 'block'; bar.style.width = '0';
+  x.upload.onprogress = e => { if (e.lengthComputable) bar.style.width = (e.loaded / e.total * 100) + '%'; };
+  x.onload = () => {
+    p.style.display = 'none';
+    let j = {}; try { j = JSON.parse(x.responseText); } catch {}
+    if (j.ok) { haptic('success'); toast('✅ Fayl yuborildi. Natija 1–2 daqiqada bot chatiga keladi.'); kechroq(); }
+    else { haptic('error'); toast('❌ ' + (j.xato || 'HTTP ' + x.status), true); }
+  };
+  x.onerror = () => { p.style.display = 'none'; toast('❌ Tarmoq xatosi', true); };
+  x.open('POST', API + '/api/fayl'); x.send(fd);
+}
+function kechroq() { clearTimeout(kechroq.t); kechroq.t = setTimeout(load, 100000); }
+
+$('fCov').onchange = e => { faylYubor(e.target.files[0], cur.id + ($('cQr').checked ? '' : ' qrsiz'), 'pCov'); e.target.value = ''; };
+$('fPdf').onchange = e => { const q = $('sQism').value; faylYubor(e.target.files[0], cur.id + (q !== '1' ? ' ' + q : ''), 'pFil'); e.target.value = ''; };
+$('fAud').onchange = e => { faylYubor(e.target.files[0], cur.id, 'pFil'); e.target.value = ''; };
+$('bAvto').onclick = async () => { if (await confirmBox(`${cur.id}: yuklangan rasm o'chirilib, avtomatik muqova qaytarilsinmi?`)) yubor('/muqova ' + cur.id); };
+$('bKarta').onclick = () => yubor('/kitob ' + cur.id, '✅ Kitob kartasi bot chatiga yuborildi.');
+$('bSayt').onclick = () => { const u = SAYT + 'k/' + cur.id + '/'; tg && initData ? tg.openLink(u) : window.open(u); };
+
+document.querySelectorAll('[data-save]').forEach(b => b.onclick = () => {
+  const id = cur.id, t = b.dataset.save;
+  if (t === 'nom') { const v = $('iNom').value.trim(); if (!v) return toast('Nom bo\'sh', true); return yubor(`/nom ${id} ${v}`); }
+  if (t === 'muallif') { const v = $('iMua').value.trim(); if (!v) return toast('Muallif bo\'sh', true); return yubor(`/muallif ${id} ${v}`); }
+  if (t === 'yil') {
+    const a = $('iMy').value.trim(), c = $('iTy').value.trim();
+    if (!/^\d{3,4}$/.test(a)) return toast('Muallif vafot yilini yozing (masalan 1938)', true);
+    if (c && !/^\d{3,4}$/.test(c)) return toast('Tarjimon vafot yili noto\'g\'ri', true);
+    return yubor(`/yil ${id} ${a}${c ? ' ' + c : ''}`);
+  }
+  if (t === 'yt') {
+    const links = $('iYt').value.split(/\s+/).filter(x => /^https?:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//.test(x));
+    if (!links.length) return toast('YouTube havolasini kiriting', true);
+    const n = $('iQism').value.trim();
+    return yubor(`${id} ${links.join('\n')}${n ? ' ' + n : ''}`);
+  }
+  if (t === 'url') {
+    const u = $('iUrl').value.trim(); if (!/^https?:\/\//.test(u)) return toast('Havola https:// bilan boshlanishi kerak', true);
+    const q = $('sQism').value; return yubor(`${id}${q !== '1' ? ' ' + q : ''} ${u}`);
+  }
+});
+const DEL = { pdf: 'barcha PDF fayllari', audio: 'barcha audio fayllari', youtube: 'YouTube havolalari', muqova: 'yuklangan muqova (avtomatikka qaytadi)' };
+document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+  if (await confirmBox(`${cur.id} «${cur.nomi}»: ${DEL[b.dataset.del]} saytdan olib tashlansinmi?`)) yubor(`/tozala ${cur.id} ${b.dataset.del}`);
+});
+$('bNewGo').onclick = () => {
+  const n = $('nNom').value.trim(), m = $('nMua').value.trim(), my = $('nMy').value.trim(), t = $('nTar').value.trim(), ty = $('nTy').value.trim();
+  if (!n || !m) return toast('Nomi va muallif majburiy', true);
+  if ((my && !/^\d{3,4}$/.test(my)) || (ty && !/^\d{3,4}$/.test(ty))) return toast('Vafot yili 4 xonali son bo\'lsin', true);
+  if (/\|/.test(n + m + t)) return toast('«|» belgisi ishlatmang', true);
+  const q = [n, m, my, t, ty]; while (q.length > 2 && !q[q.length - 1]) q.pop();
+  yubor('/yangi ' + q.join(' | '), '✅ Yangi kitob yuborildi. ID va muqova 1–2 daqiqada bot chatiga keladi.');
+  ['nNom', 'nMua', 'nMy', 'nTar', 'nTy'].forEach(x => $(x).value = '');
+  show('vList');
+};
+
+renderChips(); load();
+</script>
+</body>
+</html>

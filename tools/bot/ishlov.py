@@ -6,7 +6,7 @@ Oqim: Telegram -> Cloudflare Worker (webhook, adminni tekshiradi) -> GitHub repo
 
 Mahalliy sinov:  BOT_TOKEN=... ADMIN_IDS=123 python tools/bot/ishlov.py --update xabar.json --push-siz
 """
-import argparse, datetime, glob, html, io, json, os, re, shutil, subprocess, sys, tempfile, traceback
+import argparse, datetime, glob, hashlib, html, io, json, os, re, shutil, subprocess, sys, tempfile, traceback
 from contextlib import redirect_stdout
 from types import SimpleNamespace
 
@@ -621,6 +621,41 @@ def tahlil(msg, tg, tmp):
     return tg.xabar(chat, 'Tushunmadim. Buyruqlar ro\'yxati: /yordam')
 
 
+# ================================================================ mini app ma'lumoti
+KITOBLAR_JSON = os.path.join(REPO, 'admin', 'kitoblar.json')
+
+
+def kitoblar_json():
+    """Mini app (admin/) uchun kitoblar ro'yxati. Har o'zgarishdan keyin yangilanadi."""
+    _, _, _, rows = katalog()
+    out = []
+    for d in rows:
+        id_ = s(d['ID'])
+        if not re.fullmatch(r'K\d{3}', id_):
+            continue
+        ok, sabab = G.ochiqmi(d)
+        try:
+            yt = G.audio_parse(d['Audio (YouTube)'])
+        except ValueError:
+            yt = None
+        jp = os.path.join(REPO, 'muqova', f'{id_}.jpg')
+        v = hashlib.md5(open(jp, 'rb').read()).hexdigest()[:8] if os.path.isfile(jp) else ''
+        out.append({
+            'id': id_, 'nomi': s(d['Nomi']), 'muallif': s(d['Muallif']), 'tarjimon': s(d['Tarjimon']),
+            'my': G.yil(d['Muallif vafot yili']), 'ty': G.yil(d['Tarjimon vafot yili']),
+            'huquq': s(d['Huquq']), 'ochiq': ok, 'sabab': sabab,
+            'pdf': len(pdf_fayllar(id_)), 'audio': len(G.audio_fayllar(id_)),
+            'yt': s(d['Audio (YouTube)']), 'yt_tur': ('list' if yt and 'list' in yt else len(yt['ids']) if yt else 0),
+            'qism': int(re.search(r'\d+', s(d['Audio qismlar soni'])).group()) if re.search(r'\d+', s(d['Audio qismlar soni'])) else None,
+            'maxsus': bool(M.maxsus_manba(id_)), 'qrsiz': bool(M.maxsus_qrsiz(id_)) if M.maxsus_manba(id_) else False,
+            'sahifa': os.path.isfile(os.path.join(REPO, 'k', id_, 'index.html')), 'v': v,
+        })
+    os.makedirs(os.path.dirname(KITOBLAR_JSON), exist_ok=True)
+    with open(KITOBLAR_JSON, 'w', encoding='utf-8') as f:
+        json.dump({'kitoblar': out}, f, ensure_ascii=False, separators=(',', ':'))
+    return len(out)
+
+
 # ================================================================ git
 def git(*a, check=True):
     r = subprocess.run(['git', '-C', REPO, *a], capture_output=True, text=True)
@@ -637,6 +672,7 @@ def push_bilan(bajar, commit, push=True):
             git('reset', '--hard', 'origin/main')
             git('clean', '-fdq', '--', '.', ':!tools/chiqish')
         nat = bajar()
+        kitoblar_json()
         if not git('status', '--porcelain').stdout.strip():
             return nat
         git('add', '-A')
@@ -699,7 +735,10 @@ def main():
     ap.add_argument('--update', help='Telegram update JSON fayli (sinov uchun)')
     ap.add_argument('--push-siz', action='store_true', help='commit qiladi, lekin push qilmaydi')
     ap.add_argument('--sinov', action='store_true', help='Telegram\'ga yubormaydi, nima yuborilishini chiqaradi')
+    ap.add_argument('--json', action='store_true', help='faqat admin/kitoblar.json ni yangilaydi')
     a = ap.parse_args()
+    if a.json:
+        return print(kitoblar_json(), 'ta kitob ->', KITOBLAR_JSON)
     if a.update:
         upd = json.load(open(a.update, encoding='utf-8'))
     else:

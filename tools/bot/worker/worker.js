@@ -8,8 +8,17 @@
 //   ADMIN_IDS       adminlarning Telegram ID lari, vergul bilan: 123456789,987654321
 //   GH_TOKEN        GitHub fine-grained token: faqat kutubxona repo, Contents: Read and write
 //   GH_REPO         Abbosxon7978/kutubxona
+//
+// Mini app (admin/ sahifasi) API: POST /api (buyruq), POST /api/fayl (fayl yuklash).
+// Har so'rov Telegram WebApp initData bilan keladi va BOT_TOKEN bo'yicha HMAC tekshiriladi.
+
+const APP_URL = 'https://abbosxon7978.github.io/kutubxona/admin/';
+const APP_ORIGIN = 'https://abbosxon7978.github.io';
+const FAYL_MAX_MB = 49;   // Bot API orqali yuklash chegarasi 50 MB
 
 const HELP = `<b>Elektron kutubxona · admin bot</b>
+
+📱 /app — boshqaruv paneli (eng qulay usul)
 
 /top Qodiriy — kitob qidirish
 /kitob K040 — kitob kartasi
@@ -63,7 +72,11 @@ export async function handle(update, env) {
   if (!admins.includes(String(uid))) {
     return say(env, chat, `Bu bot faqat kutubxona admini uchun.\nSizning ID: <code>${uid}</code>`, mid);
   }
-  if (cmd === 'start' || cmd === 'yordam' || cmd === 'help') return say(env, chat, HELP);
+  if (cmd === 'start' || cmd === 'yordam' || cmd === 'help' || cmd === 'app') {
+    return tg(env, 'sendMessage', { chat_id: chat, text: cmd === 'app' ? '📱 Boshqaruv paneli:' : HELP, parse_mode: 'HTML',
+      disable_web_page_preview: true,
+      reply_markup: { inline_keyboard: [[{ text: '📚 Boshqaruv panelini ochish', web_app: { url: APP_URL } }]] } });
+  }
   if (!text && !m.photo && !m.document && !m.audio && !m.voice) return say(env, chat, 'Tushunmadim. /yordam');
 
   const st = await dispatch(env, update);
@@ -75,8 +88,88 @@ export async function handle(update, env) {
   }
 }
 
+// ---------------------------------------------------------------- mini app API
+const enc = new TextEncoder();
+async function hmac(key, data) {
+  const k = await crypto.subtle.importKey('raw', typeof key === 'string' ? enc.encode(key) : key,
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(data)));
+}
+const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+
+// https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app
+export async function tekshirInitData(initData, botToken, maxYosh = 86400) {
+  const p = new URLSearchParams(initData || '');
+  const hash = p.get('hash');
+  if (!hash) return null;
+  p.delete('hash');
+  const dcs = [...p.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}=${v}`).join('\n');
+  const secret = await hmac('WebAppData', botToken);
+  const h = hex(await hmac(secret, dcs));
+  if (h.length !== hash.length) return null;
+  let farq = 0;
+  for (let i = 0; i < h.length; i++) farq |= h.charCodeAt(i) ^ hash.charCodeAt(i);
+  if (farq) return null;
+  const sana = Number(p.get('auth_date') || 0);
+  if (!sana || Date.now() / 1000 - sana > maxYosh) return null;
+  try { return JSON.parse(p.get('user') || 'null'); } catch { return null; }
+}
+
+function cors(extra = {}) {
+  return { 'access-control-allow-origin': APP_ORIGIN, 'access-control-allow-methods': 'POST, OPTIONS',
+    'access-control-allow-headers': 'content-type, x-init-data', 'access-control-max-age': '86400', vary: 'origin', ...extra };
+}
+const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: cors({ 'content-type': 'application/json' }) });
+
+export async function api(req, env, path) {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors() });
+  const isForm = (req.headers.get('content-type') || '').includes('multipart/form-data');
+  let body, form;
+  try { if (isForm) form = await req.formData(); else body = await req.json(); }
+  catch { return json({ ok: false, xato: "So'rov noto'g'ri" }, 400); }
+  const initData = req.headers.get('x-init-data') || (form ? form.get('initData') : body.initData);
+  const user = await tekshirInitData(initData, env.BOT_TOKEN);
+  if (!user) return json({ ok: false, xato: 'Telegram imzosi tasdiqlanmadi. Panelni bot ichidan qayta oching.' }, 401);
+  const admins = String(env.ADMIN_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (!admins.includes(String(user.id))) return json({ ok: false, xato: 'Faqat kutubxona admini uchun.' }, 403);
+  const uid = user.id;
+  const from = { id: uid, is_bot: false, first_name: user.first_name || 'admin' };
+
+  if (path === '/api') {
+    const matn = String(body.matn || '').trim().slice(0, 3000);
+    if (!matn) return json({ ok: false, xato: "Buyruq bo'sh" }, 400);
+    // Chatda ham ko'rinsin: buyruq matnini bot o'zi yozib qo'yadi, natija shu xabarga javob bo'lib keladi
+    const r = await tg(env, 'sendMessage', { chat_id: uid, text: '📱 ' + matn, disable_web_page_preview: true });
+    const mid = r.ok ? r.result.message_id : 0;
+    const st = await dispatch(env, { message: { message_id: mid, date: Math.floor(Date.now() / 1000), chat: { id: uid, type: 'private' }, from, text: matn } });
+    return st === 204 ? json({ ok: true }) : json({ ok: false, xato: `GitHub'ga uzatib bo'lmadi (HTTP ${st})` }, 502);
+  }
+
+  if (path === '/api/fayl') {
+    const f = form.get('file'), izoh = String(form.get('izoh') || '').trim().slice(0, 200);
+    if (!f || typeof f === 'string') return json({ ok: false, xato: 'Fayl tanlanmagan' }, 400);
+    if (f.size > FAYL_MAX_MB * 1048576) {
+      return json({ ok: false, xato: `Fayl ${FAYL_MAX_MB} MB dan katta. Uni bot chatiga to'g'ridan-to'g'ri yuboring, izohga «${izoh}» yozing.` }, 413);
+    }
+    const fd = new FormData();
+    fd.append('chat_id', String(uid));
+    fd.append('caption', izoh);
+    fd.append('disable_content_type_detection', 'true');
+    fd.append('document', f, f.name || 'fayl');
+    const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendDocument`, { method: 'POST', body: fd })
+      .then(x => x.json()).catch(e => ({ ok: false, description: String(e) }));
+    if (!r.ok) return json({ ok: false, xato: 'Telegram faylni qabul qilmadi: ' + (r.description || '') }, 502);
+    const msg = { ...r.result, from, caption: izoh };
+    const st = await dispatch(env, { message: msg });
+    return st === 204 ? json({ ok: true }) : json({ ok: false, xato: `GitHub'ga uzatib bo'lmadi (HTTP ${st})` }, 502);
+  }
+  return json({ ok: false, xato: 'topilmadi' }, 404);
+}
+
 export default {
   async fetch(req, env, ctx) {
+    const path = new URL(req.url).pathname;
+    if (path === '/api' || path === '/api/fayl') return api(req, env, path).catch(e => json({ ok: false, xato: String(e) }, 500));
     if (req.method !== 'POST') return new Response('Elektron kutubxona bot: ishlayapti');
     if (env.WEBHOOK_SECRET && req.headers.get('x-telegram-bot-api-secret-token') !== env.WEBHOOK_SECRET) {
       return new Response('forbidden', { status: 403 });

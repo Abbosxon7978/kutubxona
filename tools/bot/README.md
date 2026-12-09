@@ -18,6 +18,21 @@ Admin (Telegram) ──> Cloudflare Worker ──repository_dispatch──> GitH
 
 Kompyuter yoqilgan bo'lishi shart emas.
 
+## Mini app (boshqaruv paneli)
+
+Botda chap pastdagi «Kutubxona» menyu tugmasi yoki `/app` buyrug'i panelni ochadi:
+`https://abbosxon7978.github.io/kutubxona/admin/` (sahifa `admin/index.html`).
+
+- Kitoblar ro'yxati `admin/kitoblar.json` dan o'qiladi. Uni bot har o'zgarishdan keyin yangilaydi;
+  qo'lda: `python tools/bot/ishlov.py --json`.
+- Panel tugmalari oddiy bot buyruqlariga aylanadi va Worker'ning `POST /api` manziliga yuboriladi
+  (bot chatida «📱 /nom K040 …» ko'rinishida chiqadi, natija shu xabarga javob bo'lib keladi).
+- Fayllar `POST /api/fayl` orqali: Worker faylni bot chatiga hujjat qilib yuboradi va xuddi admin yuborgandek
+  GitHub'ga uzatadi. Panel orqali 49 MB gacha (Bot API yuklash chegarasi), kattasini chatga to'g'ridan-to'g'ri yuboring.
+- Har so'rovdagi Telegram `initData` imzosi BOT_TOKEN bilan HMAC orqali tekshiriladi (24 soatdan eski bo'lmasin),
+  foydalanuvchi ADMIN_IDS da bo'lishi shart. Sahifa ochiq bo'lsa ham, Telegram'siz hech narsani o'zgartirib bo'lmaydi.
+- Menyu tugmasi bir marta o'rnatiladi: `setChatMenuButton` (`type: web_app`, url yuqoridagi).
+
 ## Buyruqlar
 
 | Xabar | Natija |
