@@ -46,8 +46,8 @@ Botda chap pastdagi «Kutubxona» menyu tugmasi yoki `/app` buyrug'i panelni och
 | Rasm + izoh `K040` | Muqova almashadi, QR o'ng pastki burchakka qo'yiladi. `K040 qrsiz` — QR siz. Chop etish uchun 1600×2400 PNG qaytariladi |
 | `/muqova K040` | Avtomatik muqovaga qaytish (nom + muallif + QR) |
 | `/nom K040 …`, `/muallif K040 …` | Katalog, sahifa sarlavhasi va avtomatik muqova yangilanadi |
-| PDF + izoh `K040` (`K040 2` — 2-kitob) | PDF saytga, 5 MB dan kattasi telefon uchun bo'laklanadi |
-| Audio (mp3/m4a/ogg) + izoh `K040` | Keyingi qism bo'lib sahifaga pleyer qo'shiladi |
+| PDF + izoh `K040` (`K040 2` — aniq 2-kitob) | Raqamsiz — keyingi kitob bo'lib qo'shiladi; raqam bilan — o'sha kitob (bor bo'lsa almashtiriladi). 5 MB dan kattasi telefon uchun bo'laklanadi |
+| Audio (mp3/m4a/ogg) + izoh `K040` (`K040 3` — aniq 3-qism) | Raqamsiz — keyingi qism; raqam bilan — o'sha qism (bor bo'lsa almashtiriladi). Ketma-ket yuborilgan audiolar yuborilgan tartibda joylanadi (`audio/Kxxx/tartib.json`) |
 | `K040 https://youtu.be/…` | YouTube audio almashadi (bir nechta video yoki pleylist; pleylistdan keyin qismlar soni) |
 | `K040 https://…/kitob.pdf` | PDF havoladan yuklanadi (95 MB gacha) |
 | `/tozala K040 pdf\|audio\|youtube\|muqova` | Olib tashlash |
@@ -60,6 +60,7 @@ Botda chap pastdagi «Kutubxona» menyu tugmasi yoki `/app` buyrug'i panelni och
 - GitHub bitta faylni 100 MB gacha qabul qiladi: 95 MB dan katta audio ffmpeg bilan (qayta kodlamasdan) bo'laklarga bo'linadi; 95 MB dan katta PDF qabul qilinmaydi.
 - Admin yuborgan muqova `tools/muqova-maxsus/` da saqlanadi va `kutubxona.py qur` uni qayta yozmaydi.
 - Bir vaqtda bir nechta xabar kelsa, har biri eng yangi `main` ustida qayta bajariladi (5 urinish).
+- Raqamli qism (masalan `K040 3`) oldingi qismlar hali saytga tushmagan bo'lsa, ular kelishini 8 daqiqagacha kutadi.
 
 ## Bir martalik sozlash
 

@@ -27,7 +27,7 @@ const HELP = `<b>Elektron kutubxona · admin bot</b>
 /muqova K040 — avtomatik muqovaga qaytarish
 /nom K040 … · /muallif K040 …
 
-<b>Fayllar:</b> PDF yoki audio yuboring, izohga <code>K040</code> (2-kitob PDF: <code>K040 2</code>)
+<b>Fayllar:</b> PDF yoki audio yuboring, izohga <code>K040</code> — keyingi qism bo'lib qo'shiladi. Aniq raqam: <code>K040 2</code> (bor bo'lsa almashtiradi)
 <b>Havola:</b> <code>K040 https://youtu.be/…</code> yoki <code>K040 https://…/kitob.pdf</code>
 /tozala K040 pdf | audio | youtube | muqova
 

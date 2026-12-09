@@ -80,6 +80,7 @@ label.ck input{width:20px;height:20px;accent-color:var(--acc)}
 .fi span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fi em{font-style:normal;color:var(--mute);font-size:12px;flex:none}
 .fi button{padding:2px 9px;background:transparent;color:var(--danger);font-size:16px}
+.fi button[data-m]{padding:2px 6px;color:var(--mute)} .fi button:disabled{opacity:.3}
 .fi.ok{opacity:.55}
 a{color:var(--link)}
 </style>
@@ -356,7 +357,7 @@ function FaylTo(el, prefiks) {
   function draw() {
     for (const k of ['pdf', 'aud']) {
       q(`[data-l=${k}]`).innerHTML = S[k].map((x, i) => `<div class="fi"><em>${k === 'pdf' ? (i + 1 + (S.pdfDan || 0)) + '-kitob' : x.yt ? 'YouTube' : '🎧'}</em>
-        <span>${esc(x.f ? x.f.name : x.u)}</span><em>${x.f ? hajm(x.f.size) : 'havola'}</em><button data-x="${k}:${i}" aria-label="Olib tashlash">✕</button></div>`).join('');
+        <span>${esc(x.f ? x.f.name : x.u)}</span><em>${x.f ? hajm(x.f.size) : 'havola'}</em><button data-m="${k}:${i}:-1" aria-label="Yuqoriga"${i ? '' : ' disabled'}>↑</button><button data-m="${k}:${i}:1" aria-label="Pastga"${i < S[k].length - 1 ? '' : ' disabled'}>↓</button><button data-x="${k}:${i}" aria-label="Olib tashlash">✕</button></div>`).join('');
     }
     const n = S.pdf.length + S.aud.length;
     q('[data-n]').textContent = n ? `${n} ta element tanlandi. Fayl 49 MB gacha (kattasini bot chatiga yuboring).` : 'Fayl 49 MB gacha (kattasini bot chatiga yuboring).';
@@ -364,7 +365,8 @@ function FaylTo(el, prefiks) {
   }
   el.addEventListener('change', e => {
     const k = e.target.dataset.f; if (!k) return;
-    for (const f of e.target.files) {
+    const tanlov = [...e.target.files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+    for (const f of tanlov) {
       if (f.size > MB49) { toast(`«${f.name}» ${hajm(f.size)} — panel orqali 49 MB gacha. Uni bot chatiga yuboring.`, true); continue; }
       S[k].push({ f });
     }
@@ -373,6 +375,9 @@ function FaylTo(el, prefiks) {
   el.addEventListener('click', e => {
     const x = e.target.closest('[data-x]');
     if (x) { const [k, i] = x.dataset.x.split(':'); S[k].splice(+i, 1); return draw(); }
+    const mv = e.target.closest('[data-m]');
+    if (mv) { const [k, a, d] = mv.dataset.m.split(':'), i = +a, j = i + +d;
+      if (j >= 0 && j < S[k].length) [S[k][i], S[k][j]] = [S[k][j], S[k][i]]; return draw(); }
     const a = e.target.closest('[data-a]'); if (!a) return;
     const k = a.dataset.a, inp = q(`[data-u=${k}]`), u = inp.value.trim();
     if (!/^https?:\/\/\S+$/.test(u)) return toast('Havola https:// bilan boshlanishi kerak', true);
@@ -388,7 +393,7 @@ function FaylTo(el, prefiks) {
     // Paket elementlari: ID o'rniga `id` (yangi kitobda 'YANGI'). mavjudYt — kitobdagi eski YouTube havolalari (yangilari qo'shiladi)
     reja(id, mavjudYt = []) {
       const r = [], dan = S.pdfDan || 0;
-      S.pdf.forEach((x, i) => { const qs = dan + i + 1, cap = id + (qs > 1 ? ' ' + qs : '');
+      S.pdf.forEach((x, i) => { const qs = dan + i + 1, cap = `${id} ${qs}`;
         r.push(x.f ? { fayl: x.f, izoh: cap } : { text: `${cap} ${x.u}` }); });
       S.aud.filter(x => !x.yt).forEach(x => r.push(x.f ? { fayl: x.f, izoh: id } : { text: `${id} ${x.u}` }));
       const yt = S.aud.filter(x => x.yt).map(x => x.u);

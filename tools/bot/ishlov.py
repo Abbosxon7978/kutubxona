@@ -6,7 +6,7 @@ Oqim: Telegram -> Cloudflare Worker (webhook, adminni tekshiradi) -> GitHub repo
 
 Mahalliy sinov:  BOT_TOKEN=... ADMIN_IDS=123 python tools/bot/ishlov.py --update xabar.json --push-siz
 """
-import argparse, datetime, glob, hashlib, html, io, json, os, re, shutil, subprocess, sys, tempfile, traceback
+import argparse, glob, hashlib, html, io, json, os, re, shutil, subprocess, sys, tempfile, time, traceback
 from contextlib import redirect_stdout
 from types import SimpleNamespace
 
@@ -30,6 +30,27 @@ s = G.s
 
 class Xato(Exception):
     """Adminga ko'rsatiladigan tushunarli xato."""
+
+
+class Kutish(Xato):
+    """Oldingi qism hali saytga tushmagan: push_bilan biroz kutib, eng yangi main ustida qayta urinadi."""
+
+
+KUTISH_MAX = 8 * 60      # soniya: oldingi qismlar (parallel ishlayotgan boshqa xabarlar) kelishini kutish
+KUTISH_QADAM = 20
+PDF_MAX_QISM = 9         # pdf/Kxxx-1.pdf ... Kxxx-9.pdf
+QISM_RE = re.compile(r'(?<![A-Za-z0-9_])[Kk][ -]?\d{1,3}\s+(\d{1,2})(?!\d)')
+
+
+def qism_raqami(text):
+    """Izohdagi «K040 3» -> 3; raqam yo'q bo'lsa None."""
+    m = QISM_RE.search(URL.sub(' ', text or ''))
+    if not m:
+        return None
+    q = int(m.group(1))
+    if q < 1:
+        raise Xato('Qism raqami 1 dan boshlanadi.')
+    return q
 
 
 # ================================================================ Telegram
@@ -358,13 +379,19 @@ def _pdf_tekshir(path):
 
 
 def tayyor_pdf(id_, fayl, qism, manba_nomi):
+    """qism: aniq raqam (o'sha qism almashtiriladi yoki keyingisi qo'shiladi) yoki None (oxiriga qo'shiladi)."""
     _pdf_tekshir(fayl)
 
     def bajar():
         wb, ws, hdr, rows = katalog(); d = kitob(rows, id_)
-        q = qism or 1
+        mavjud = pdf_fayllar(id_)
+        q = qism or len(mavjud) + 1
+        if q > PDF_MAX_QISM:
+            raise Xato(f'PDF qismlari {PDF_MAX_QISM} tagacha bo\'ladi.')
         if q > len(mavjud) + 1:
-            raise Xato(f'{id_} da hozir {len(mavjud)} ta PDF bor. Keyingisi {len(mavjud) + 1}-qism bo\'ladi.')
+            raise Kutish(f'{id_} da hozir {len(mavjud)} ta PDF bor, {q}-qismdan oldingilari hali kelmagan. '
+                         f'Ularni yuboring yoki raqamsiz yuboring (keyingisi {len(mavjud) + 1}-qism bo\'ladi).')
+        almash = q <= len(mavjud)
         dst = os.path.join(REPO, 'pdf', f'{id_}-{q}.pdf')
         shutil.copyfile(fayl, dst)
         manba = G.pdf_sources(d['PDF manba'])[:len(mavjud)]   # asl manba yozuvlari (wikisource:, havola) saqlanadi
@@ -376,28 +403,86 @@ def tayyor_pdf(id_, fayl, qism, manba_nomi):
         G.setcell(ws, hdr, d['_row'], 'PDF manba', '\n'.join(manba))
         wb.save(G.KATALOG)
         log = qayta_yasash(id_)
-        return dict(matn=f'✅ {id_}: PDF {q}-qism saytga qo\'yildi ({G.hajm(dst)}, manba: {E(manba_nomi)}).'
+        ish = 'almashtirildi' if almash else 'saytga qo\'yildi'
+        return dict(matn=f'✅ {id_}: PDF {q}-kitob {ish} ({G.hajm(dst)}, manba: {E(manba_nomi)}).'
                          + (' Telefon uchun 40 betlik bo\'laklarga bo\'lindi.' if G.mb(dst) > G.CHUNK_MB else '')
                          + f'\n{sahifa(id_)}\n<i>{E("; ".join(log))}</i>')
-    return bajar, f'{id_}: PDF {qism or 1}-qism (Telegram bot)'
+    return bajar, f'{id_}: PDF {qism or "keyingi"}-qism (Telegram bot)'
 
 
-def tayyor_audio_fayl(id_, fayl, nom):
+AUDIO_TARTIB = 'tartib.json'   # audio/Kxxx/tartib.json: {fayl nomi: Telegram message_id} — yuborilgan tartibni saqlash uchun
+
+
+def _tartib_oqi(papka):
+    p = os.path.join(papka, AUDIO_TARTIB)
+    try:
+        return {k: v for k, v in json.load(open(p, encoding='utf-8')).items() if isinstance(v, int)}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def _tartib_yoz(papka, t):
+    p = os.path.join(papka, AUDIO_TARTIB)
+    if t:
+        json.dump(dict(sorted(t.items())), open(p, 'w', encoding='utf-8'), indent=0)
+    elif os.path.isfile(p):
+        os.remove(p)
+
+
+def tayyor_audio_fayl(id_, fayl, nom, qism=None, mid=None):
+    """qism: aniq raqam (o'sha qism almashtiriladi yoki keyingisi qo'shiladi).
+    qism yo'q bo'lsa, fayl Telegram xabar raqami (mid) bo'yicha joyiga qo'yiladi: bir nechta audio ketma-ket
+    yuborilib, parallel ishlovda qaysi biri oldin tugasa ham, tartib yuborilgan tartibda qoladi."""
     ext = os.path.splitext(nom.lower())[1]
     if ext not in AUDIO_EXT:
         ext = '.ogg' if nom.lower().startswith('ovoz') else '.mp3'
 
     def bajar():
-        _, _, _, rows = katalog(); d = kitob(rows, id_)
+        _, _, _, rows = katalog(); kitob(rows, id_)
+        papka = os.path.join(REPO, 'audio', id_)
         os.makedirs(papka, exist_ok=True)
-        n = len(G.audio_fayllar(id_)) + 1
+        nomlar = [os.path.basename(f) for f in G.audio_fayllar(id_)]
+        t = _tartib_oqi(papka)
+        if qism and qism > len(nomlar) + 1:
+            raise Kutish(f'{id_} da hozir {len(nomlar)} ta audio qism bor, {qism}-qismdan oldingilari hali kelmagan. '
+                         f'Ularni yuboring yoki raqamsiz yuboring (oxiriga qo\'shiladi).')
         bolak = audio_bolakla(fayl, ext)
-        for i, b in enumerate(bolak):
-            shutil.copyfile(b, os.path.join(papka, f'{n + i:02d}{ext}'))
+        if qism and qism <= len(nomlar):            # mavjud qismni almashtirish
+            if len(bolak) > 1:
+                raise Xato(f'Bu audio {len(bolak)} bo\'lakka bo\'linadi (95 MB dan katta), uni {qism}-qism o\'rniga qo\'yib bo\'lmaydi. '
+                           'Kichikroq fayl yuboring yoki raqamsiz yuborib oxiriga qo\'shing.')
+            eski = nomlar[qism - 1]
+            os.remove(os.path.join(papka, eski))
+            yangi = f'{qism:02d}{ext}'
+            shutil.copyfile(bolak[0], os.path.join(papka, yangi))
+            v = t.pop(eski, None)
+            if v is not None:
+                t[yangi] = v
+            n, ish = qism, 'almashtirildi'
+        else:
+            joy = len(nomlar)                           # 0 dan boshlangan indeks
+            if not qism and mid:
+                for k, nm in enumerate(nomlar):
+                    if t.get(nm, -1) > mid:                 # keyinroq yuborilgan fayl oldinroq kelib qolgan
+                        joy = k; break
+            siljish = len(bolak)
+            for k in range(len(nomlar) - 1, joy - 1, -1):  # keyingilarini surib joy ochish
+                eski = nomlar[k]; yangi = f'{k + 1 + siljish:02d}{os.path.splitext(eski)[1]}'
+                os.replace(os.path.join(papka, eski), os.path.join(papka, yangi))
+                v = t.pop(eski, None)
+                if v is not None:
+                    t[yangi] = v
+            for k, b in enumerate(bolak):
+                yangi = f'{joy + 1 + k:02d}{ext}'
+                shutil.copyfile(b, os.path.join(papka, yangi))
+                if mid and not qism:
+                    t[yangi] = mid
+            n, ish = joy + 1, 'qo\'shildi'
+        _tartib_yoz(papka, t)
         log = qayta_yasash(id_)
         q = f'{n}-qism' if len(bolak) == 1 else f'{n}–{n + len(bolak) - 1}-qismlar ({len(bolak)} bo\'lakka bo\'lindi, GitHub 100 MB chegarasi)'
-        return dict(matn=f'✅ {id_}: audio {q} qo\'shildi ({G.hajm(fayl)}).\n{sahifa(id_)}\n<i>{E("; ".join(log))}</i>')
-    return bajar, f'{id_}: audio fayl qo\'shildi (Telegram bot)'
+        return dict(matn=f'✅ {id_}: audio {q} {ish} ({G.hajm(fayl)}).\n{sahifa(id_)}\n<i>{E("; ".join(log))}</i>')
+    return bajar, f'{id_}: audio fayl (Telegram bot)'
 
 
 def audio_bolakla(fayl, ext):
@@ -534,8 +619,9 @@ YORDAM = """<b>Elektron kutubxona · admin bot</b>
 /nom K040 Yangi nom · /muallif K040 Yangi muallif
 
 <b>Kitob fayllari</b>
-• PDF yuboring, izohga <code>K040</code> (2-kitob bo'lsa <code>K040 2</code>)
-• Audio (mp3/m4a/ogg) yuboring, izohga <code>K040</code> — keyingi qism bo'lib qo'shiladi
+• PDF yuboring, izohga <code>K040</code> — keyingi kitob bo'lib qo'shiladi. Aniq raqam: <code>K040 2</code> (bor bo'lsa almashtiradi)
+• Audio (mp3/m4a/ogg) yuboring, izohga <code>K040</code> — keyingi qism bo'lib qo'shiladi. Aniq raqam: <code>K040 3</code> (bor bo'lsa almashtiradi)
+• Bir nechta faylni ketma-ket yuborsangiz, ular yuborilgan tartibda joylanadi
 • Havola: <code>K040 https://youtu.be/…</code> (bir nechta video yoki pleylist; pleylistdan keyin qismlar soni: <code>K040 https://youtube.com/playlist?list=… 12</code>)
 • PDF havolasi: <code>K040 https://…/kitob.pdf</code>
 /tozala K040 pdf | audio | youtube | muqova
@@ -603,9 +689,8 @@ def tahlil(msg, tg, tmp):
         if tur == 'pdf':
             if re.search(r'muqova', text, re.I):   # «K040 muqova» — PDF ning 1-beti muqova bo'ladi
                 return tayyor_muqova_rasm(id_, pdf_birinchi_bet(dst, os.path.join(tmp, 'muqova.png')), qrsiz=bool(re.search(r'qr\s*siz|qrsiz|без\s*qr', text, re.I)))
-            m = re.search(r'(?<![A-Za-z0-9_])[Kk][ -]?\d{1,3}\s+(\d)(?!\d)', text)
-            return tayyor_pdf(id_, dst, int(m.group(1)) if m else 1, nom)
-        return tayyor_audio_fayl(id_, dst, nom)
+            return tayyor_pdf(id_, dst, qism_raqami(text), nom)
+        return tayyor_audio_fayl(id_, dst, nom, qism_raqami(text), msg.get('message_id'))
 
     urls = URL.findall(text)
     if urls:
@@ -617,10 +702,9 @@ def tahlil(msg, tg, tmp):
         aext = os.path.splitext(re.sub(r'[?#].*', '', u).lower())[1]
         if aext in AUDIO_EXT:                       # to'g'ridan-to'g'ri audio havola (mp3/m4a/...)
             dst = yukla_url(u, os.path.join(tmp, 'havola' + aext), max_mb=MTPROTO_MAX_MB)
-            return tayyor_audio_fayl(id_, dst, os.path.basename(dst))
+            return tayyor_audio_fayl(id_, dst, os.path.basename(dst), qism_raqami(text), msg.get('message_id'))
         dst = yukla_url(u, os.path.join(tmp, 'havola.pdf'))
-        m = re.search(r'(?<![A-Za-z0-9_])[Kk][ -]?\d{1,3}\s+(\d)(?!\d)', URL.sub(' ', text))
-        return tayyor_pdf(id_, dst, int(m.group(1)) if m else 1, u)
+        return tayyor_pdf(id_, dst, qism_raqami(text), u)
     if id_:
         return amal_karta(id_, tg, chat)
     return tg.xabar(chat, 'Tushunmadim. Buyruqlar ro\'yxati: /yordam')
@@ -716,13 +800,23 @@ def git(*a, check=True):
 
 
 def push_bilan(bajar, commit, push=True):
-    """Boshqa bot xabari bir vaqtda push qilgan bo'lsa, eng yangi main ustida amalni qaytadan bajaradi."""
+    """Boshqa bot xabari bir vaqtda push qilgan bo'lsa, eng yangi main ustida amalni qaytadan bajaradi.
+    Kutish xatosida (oldingi qism hali kelmagan) KUTISH_MAX gacha kutib, qayta urinadi."""
+    kutildi = 0
     for urinish in range(5):
-        if push:
-            git('fetch', '--depth=1', 'origin', 'main')
-            git('reset', '--hard', 'origin/main')
-            git('clean', '-fdq', '--', '.', ':!tools/chiqish')
-        nat = bajar()
+        while True:
+            if push:
+                git('fetch', '--depth=1', 'origin', 'main')
+                git('reset', '--hard', 'origin/main')
+                git('clean', '-fdq', '--', '.', ':!tools/chiqish')
+            try:
+                nat = bajar()
+                break
+            except Kutish as e:
+                if not push or kutildi >= KUTISH_MAX:
+                    raise Xato(str(e))
+                print(f'kutilmoqda ({kutildi} s): {e}', file=sys.stderr)
+                time.sleep(KUTISH_QADAM); kutildi += KUTISH_QADAM
         kitoblar_json()
         if not git('status', '--porcelain').stdout.strip():
             return nat
