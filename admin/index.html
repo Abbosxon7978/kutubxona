@@ -182,7 +182,7 @@ a{color:var(--link)}
 <div class="toast" id="toast"></div>
 
 <script>
-const VER = '3';   // admin/ver.txt bilan bir xil bo'lsin: Telegram eski sahifani keshdan ochsa, yangisiga o'tadi
+const VER = '4';   // admin/ver.txt bilan bir xil bo'lsin: Telegram eski sahifani keshdan ochsa, yangisiga o'tadi
 fetch('ver.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : VER).then(v => {
   v = v.trim();
   if (v && v !== VER && !location.search.includes('v=' + v)) location.replace(location.pathname + '?v=' + v + location.hash);

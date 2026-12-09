@@ -12,7 +12,7 @@
 // Mini app (admin/ sahifasi) API: POST /api (buyruq), POST /api/fayl (fayl yuklash).
 // Har so'rov Telegram WebApp initData bilan keladi va BOT_TOKEN bo'yicha HMAC tekshiriladi.
 
-const APP_URL = 'https://abbosxon7978.github.io/kutubxona/admin/?v=3';   // yangi versiyada raqamni oshiring (Telegram keshi)
+const APP_URL = 'https://abbosxon7978.github.io/kutubxona/admin/?v=4';   // yangi versiyada raqamni oshiring (Telegram keshi)
 const APP_ORIGIN = 'https://abbosxon7978.github.io';
 const FAYL_MAX_MB = 49;   // Bot API orqali yuklash chegarasi 50 MB
 
