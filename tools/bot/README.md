@@ -31,7 +31,7 @@ Botda chap pastdagi «Kutubxona» menyu tugmasi yoki `/app` buyrug'i panelni och
   GitHub'ga uzatadi. Panel orqali 49 MB gacha (Bot API yuklash chegarasi), kattasini chatga to'g'ridan-to'g'ri yuboring.
 - Har so'rovdagi Telegram `initData` imzosi BOT_TOKEN bilan HMAC orqali tekshiriladi (24 soatdan eski bo'lmasin),
   foydalanuvchi ADMIN_IDS da bo'lishi shart. Sahifa ochiq bo'lsa ham, Telegram'siz hech narsani o'zgartirib bo'lmaydi.
-- Menyu tugmasi bir marta o'rnatiladi: `setChatMenuButton` (`type: web_app`, url yuqoridagi).
+- Menyu tugmasini Worker o'zi o'rnatadi: admin `/start` yoki `/app` yozganda, faqat o'sha admin chatiga (`setChatMenuButton`).
 
 ## Buyruqlar
 

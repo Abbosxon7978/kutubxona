@@ -73,6 +73,9 @@ export async function handle(update, env) {
     return say(env, chat, `Bu bot faqat kutubxona admini uchun.\nSizning ID: <code>${uid}</code>`, mid);
   }
   if (cmd === 'start' || cmd === 'yordam' || cmd === 'help' || cmd === 'app') {
+    // Menyu tugmasi faqat admin chatiga o'rnatiladi (boshqalarga ko'rinmaydi)
+    await tg(env, 'setChatMenuButton', { chat_id: chat,
+      menu_button: { type: 'web_app', text: 'Kutubxona', web_app: { url: APP_URL } } });
     return tg(env, 'sendMessage', { chat_id: chat, text: cmd === 'app' ? '📱 Boshqaruv paneli:' : HELP, parse_mode: 'HTML',
       disable_web_page_preview: true,
       reply_markup: { inline_keyboard: [[{ text: '📚 Boshqaruv panelini ochish', web_app: { url: APP_URL } }]] } });
